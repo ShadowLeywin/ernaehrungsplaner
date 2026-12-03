@@ -18,6 +18,8 @@ import { HC_ARTEN } from '../logik/healthconnect.js';
 import { koerperZielBereich } from './health.js';
 import { ladeMitKetten } from './unterwegs.js';
 import { restaurants } from '../logik/unterwegs.js';
+import { bereinigeImmerDa } from '../logik/vorrat.js';
+import { normalisiere } from '../logik/suche.js';
 import { neuZeichnen } from '../router.js';
 import * as speicher from '../speicher.js';
 import { FUNKTIONEN, NEUIGKEITEN } from '../daten/neuigkeiten.js';
@@ -40,6 +42,7 @@ const MENUE = [
   { gruppe: 'Lebensmittel', eintraege: [
     // Gesucht und nicht gefunden (Léon, 03.12.2026): der Import gehört auch hierher, nicht nur ans Ende der Woche
     { id: 'planimport', titel: 'Plan aus Chat importieren', adresse: '#/woche/import', stand: () => 'Ernährungsberater, Rezepte, Einkaufsliste' },
+    { id: 'immerda', titel: 'Immer zu Hause', stand: (w) => anzahlText(w.immerDa, 'Zutat', 'Zutaten', 'Salz, Öl, Gewürze: nie auf der Einkaufsliste') },
     { id: 'zutaten', titel: 'Zutaten und Mag-Liste', adresse: '#/zutaten', stand: (w) => anzahlText(w.vorlieben, 'Angabe in der Mag-Liste', 'Angaben in der Mag-Liste', 'Eigene Zutaten und Vorlieben') },
     { id: 'unterwegs', titel: 'Unterwegs', stand: (w) => w.unterwegs },
     { id: 'angebote', titel: 'Angebote', adresse: '#/angebote', stand: (w) => anzahlText(w.angebote, 'Angebot', 'Angebote', 'Noch keine Angebote') },
@@ -81,6 +84,7 @@ export async function zeigeMehr(wurzel, [unterseite]) {
     healthconnect: async () => healthConnectBereich(),
     erinnerungen: async () => erinnerungenBereich(),
     unterwegs: async () => unterwegsBereich(),
+    immerda: async () => immerDaBereich(),
     ueber: async () => ueberBereich(),
     neu: async () => neuBereich(),
     datenschutz: async () => datenschutzBereich(),
@@ -96,16 +100,48 @@ export async function zeigeMehr(wurzel, [unterseite]) {
 /** Alle Werte für die Zusammenfassungen in einem Zug laden; Fehler in einer Quelle lassen die Zeile nur leer. */
 async function ladeStand() {
   const heute = isoDatum();
-  const [eintraege, rezepte, ziele, woche, anteile, referenz, gesundheit, wasserMengen, vorlieben, angebote, letztesBackup, hc, erinnerungen, unterwegs, maerkte] = await Promise.all([
+  const [eintraege, rezepte, ziele, woche, anteile, referenz, gesundheit, wasserMengen, vorlieben, angebote, letztesBackup, hc, erinnerungen, unterwegs, maerkte, immerDa] = await Promise.all([
     speicher.alleEintraege(), speicher.alleRezepte(), speicher.ladeZiele(), speicher.ladeWoche(),
     speicher.einstellung('slotAnteile').then(bereinigeAnteile), speicher.ladeReferenz(), speicher.ladeGesundheit(),
     speicher.einstellung('wasserMengen').then(bereinigeWasserMengen), speicher.alleVorlieben(), speicher.alleAngebote(),
-    speicher.einstellung('letztesBackup'), healthConnectStand(), speicher.einstellung('erinnerungen'), unterwegsStand(), speicher.alleMaerkte(),
+    speicher.einstellung('letztesBackup'), healthConnectStand(), speicher.einstellung('erinnerungen'), unterwegsStand(), speicher.alleMaerkte(), speicher.einstellung('immerDa'),
   ]);
   return {
     heute, eintraege, rezepte, ziele, woche, anteile, referenz, gesundheit, wasserMengen, letztesBackup,
-    vorlieben: vorlieben.size, angebote: angebote.length, maerkte: maerkte.length, healthConnect: hc, erinnerungen, unterwegs,
+    vorlieben: vorlieben.size, angebote: angebote.length, maerkte: maerkte.length, healthConnect: hc, erinnerungen, unterwegs, immerDa: bereinigeImmerDa(immerDa).length,
   };
+}
+
+/**
+ * Zutaten, die man praktisch immer da hat: In jeder Einkaufsliste gelten sie als erledigt. Hinzufügen über das Feld
+ * (Vorschläge aus den Zutaten) oder beim Plan-Import mit „Immer“; das × nimmt eine wieder heraus.
+ */
+async function immerDaBereich() {
+  const [zutaten, roh] = await Promise.all([speicher.alleZutaten(), speicher.einstellung('immerDa')]);
+  const nachId = new Map(zutaten.map((z) => [z.id, z]));
+  const nachName = new Map(zutaten.map((z) => [normalisiere(z.name), z]));
+  const liste = bereinigeImmerDa(roh).filter((id) => nachId.has(id)).sort((a, b) => nachId.get(a).name.localeCompare(nachId.get(b).name, 'de'));
+  const fehler = el('p', { class: 'fehlertext', role: 'alert' });
+  const feld = el('input', { id: 'f-immerda', list: 'immerda-zutaten', autocomplete: 'off', placeholder: 'Zutat, z. B. Salz', 'aria-label': 'Zutat hinzufügen', oninput: () => { fehler.textContent = ''; } });
+  const dazu = async (e) => {
+    e.preventDefault();
+    const z = nachName.get(normalisiere(feld.value));
+    if (!z) { fehler.textContent = 'Wähle eine Zutat aus der Liste.'; feld.focus(); return; }
+    await speicher.setzeEinstellung('immerDa', bereinigeImmerDa([...liste, z.id]));
+    neuZeichnen();
+  };
+  return [
+    gruppe({ titel: 'Immer zu Hause', fuss: 'Diese Zutaten gelten in jeder Einkaufsliste als erledigt. Ist eine doch mal alle, nimm den Haken nur in dieser Liste heraus.' },
+      liste.length ? liste.map((id) => el('div', { class: 'ezeile' },
+        el('span', { class: 'ezeile-text' }, nachId.get(id).name),
+        el('button', {
+          type: 'button', class: 'rund', 'aria-label': `${nachId.get(id).name} entfernen`,
+          onclick: async () => { await speicher.setzeEinstellung('immerDa', liste.filter((x) => x !== id)); neuZeichnen(); },
+        }, icon('zu', 18)))) : el('div', { class: 'ezeile' }, el('span', { class: 'ezeile-text klein' }, 'Noch nichts. Typisch: Salz, Pfeffer, Öl, Essig, Gewürze.'))),
+    el('form', { class: 'zusatz', onsubmit: dazu }, feld, el('button', { type: 'submit', class: 'knopf leise' }, 'Dazu')),
+    el('datalist', { id: 'immerda-zutaten' }, zutaten.filter((z) => !liste.includes(z.id)).map((z) => el('option', { value: z.name }))),
+    fehler,
+  ];
 }
 
 /** „8 Restaurants“ oder „7 von 8 Restaurants“ für die Zeile im Menü */

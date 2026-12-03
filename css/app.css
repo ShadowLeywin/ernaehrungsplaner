@@ -890,6 +890,12 @@ a.ezeile > svg { color: var(--tinte-leise); flex: none; }
 .als-vorlage { font-size: 0.875rem; margin: 0.125rem 0 0.25rem; }
 .vorlage-vorschau .zeile { cursor: default; }
 
+/* Plan-Import: Knopf „Immer“ rechts neben einer abgehakten Zutat */
+#planimport-einkauf .haken { align-items: center; }
+.immer-knopf { flex: none; min-height: 2.5rem; padding: 0 0.625rem; font-size: 0.8125rem; }
+/* Lange Namen mit Trennstrich statt mitten im Wort umbrechen (lang="de" an <html>) */
+#planimport-einkauf .zeile-name { overflow-wrap: normal; word-break: normal; hyphens: auto; }
+
 /* Check-in: fünf gleich breite Stufen je Frage, Worte an den Enden */
 .checkin-reihe + .checkin-reihe { margin-top: 0.875rem; }
 .checkin .kartentitel { margin-bottom: 0.75rem; }

@@ -2082,6 +2082,43 @@ async function planImportLauf(browser) {
     `Rezepte ${ohneRezept.rezepte}; Plan: ${ohneRezept.plan.join(', ')}`);
   await seite.locator('.hinweis').getByRole('button', { name: 'Rückgängig' }).click();
   await seite.locator('.hinweis', { hasText: 'zurückgenommen' }).waitFor();
+  // Immer zu Hause: unter Mehr anlegen, im Import vorbelegt, „Immer“ merkt eine weitere; teilen ohne Vorhandenes;
+  // in der Einkaufsliste gilt es als erledigt und lässt sich für diesen Zeitraum wieder öffnen
+  await seite.goto(`${URL_APP}#/woche`);
+  // Seite zeichnet nach dem Laden der Daten: erst auf den Knopf warten, dann zählen
+  await seite.getByRole('link', { name: 'Importieren', exact: true }).waitFor({ timeout: 5000 }).catch(() => {});
+  const obenImport = await seite.getByRole('link', { name: 'Importieren', exact: true }).count();
+  await seite.goto(`${URL_APP}#/mehr/immerda`);
+  await seite.locator('#f-immerda').fill('Reis, weiß (roh)');
+  await seite.getByRole('button', { name: 'Dazu' }).click();
+  await seite.getByRole('button', { name: /Reis.*entfernen/ }).waitFor();
+  await seite.goto(`${URL_APP}#/woche/import`);
+  await seite.locator('#f-planimport-text').fill(datei);
+  await seite.getByRole('button', { name: 'Prüfen' }).click();
+  await seite.locator('#planimport-einkauf').waitFor();
+  const reisZeile = (await seite.locator('#planimport-einkauf li', { hasText: 'Reis' }).innerText()).replace(/\s+/g, ' ');
+  const reisHaken = await seite.getByRole('checkbox', { name: /^Reis.*hab ich schon/ }).isChecked();
+  await seite.getByRole('checkbox', { name: 'Haferflocken: hab ich schon' }).check();
+  await seite.getByRole('button', { name: 'Haferflocken immer zu Hause' }).click();
+  await seite.locator('.hinweis', { hasText: 'gilt jetzt in jeder Einkaufsliste' }).waitFor();
+  await seite.locator('#planimport-teilen').click();
+  await seite.locator('.hinweis', { hasText: 'Liste kopiert' }).waitFor();
+  const geteilt = await seite.evaluate(() => navigator.clipboard.readText());
+  await seite.getByRole('button', { name: /^Übernehmen/ }).click();
+  await seite.waitForFunction(() => location.hash.startsWith('#/einkauf/'));
+  await seite.locator('.haken', { hasText: 'Haferflocken' }).waitFor();
+  const haferKlasse = await seite.locator('.haken', { hasText: 'Haferflocken' }).first().getAttribute('class');
+  const haferText = (await seite.locator('.haken', { hasText: 'Haferflocken' }).first().innerText()).replace(/\s+/g, ' ');
+  await seite.locator('.haken', { hasText: 'Reis' }).first().locator('input').uncheck();
+  await seite.waitForTimeout(300);
+  await seite.reload({ waitUntil: 'networkidle' });
+  await seite.locator('.haken', { hasText: 'Reis' }).first().waitFor();
+  const reisNachNeuladen = await seite.locator('.haken', { hasText: 'Reis' }).first().getAttribute('class');
+  pruefe('Immer zu Hause: vorbelegt, „Immer“ merkt, Teilen ohne Vorhandenes, in jeder Liste erledigt, je Zeitraum wieder zu öffnen; Import-Knopf oben auf Plan',
+    obenImport === 1 && reisHaken && /immer zu Hause/.test(reisZeile) && !/Reis|Haferflocken/.test(geteilt) && /Apfel/.test(geteilt)
+      && /erledigt/.test(haferKlasse) && /immer zu Hause/.test(haferText) && !/erledigt/.test(reisNachNeuladen),
+    `oben ${obenImport}; Reis „${reisZeile}“ (Haken ${reisHaken}); geteilt „${geteilt.replace(/\n/g, ' | ')}“; Haferflocken „${haferKlasse}“ / „${haferText}“; Reis nach Öffnen und Neuladen „${reisNachNeuladen}“`);
+
   await seite.goto(`${URL_APP}#/woche/import`);
   await seite.locator('#f-planimport-text').waitFor();
   await seite.setViewportSize({ width: 320, height: 640 });

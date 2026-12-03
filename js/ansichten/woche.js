@@ -62,6 +62,8 @@ export async function zeigeWoche(wurzel, teile) {
     ansichtWahl('woche', tage.includes(heute) ? heute : tage[0]),
     el('div', { class: 'knopfreihe mitte' },
       el('a', { class: 'knopf leise', href: '#/angebote' }, 'Angebote'),
+      // Oben statt nur am Ende: Léon hat den Import dort nicht gefunden (03.12.2026)
+      el('a', { class: 'knopf leise', href: '#/woche/import' }, 'Importieren'),
       el('a', { class: 'knopf', href: `#/einkauf/${tage[0]}/${tage[6]}` }, 'Einkaufsliste')),
     posten.length === 0 ? el('p', { class: 'leer' }, 'Noch nichts geplant. Tippe an einem Tag auf das Plus und merke vor, was du essen willst.') : null,
     // Alle Tage in einer Karte, wie die Mahlzeiten auf „Heute“: ruhiger als sieben Einzelkarten

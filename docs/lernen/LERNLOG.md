@@ -499,3 +499,10 @@ Ein Eintrag pro Runde, höchstens 8 Zeilen. Keine persönlichen Gesundheitsdaten
 - **Entscheidung:** „Hab ich schon“ wird als normales Häkchen der Einkaufsliste gespeichert, kein neuer Speicher und keine neue Schema-Version. Verworfen: abgewählte Rezepte trotzdem versteckt speichern (zweite Art Rezept, mehr Sonderfälle).
 - **Befehle:** `npm test` (269) · `node tools/pruefe-app.cjs` (194).
 - **Fehler:** Test suchte „Reis: hab ich schon“, die Basisliste heißt „Reis, weiß (roh)“; Test mit regulärem Ausdruck. Reihenfolge aus IndexedDB `getAll()` folgt der zufälligen Kennung: im Test sortieren.
+
+## Session 17, Runde: Immer zu Hause, Import oben, Liste teilen (03.12.2026)
+
+- **Was und warum:** Léon: „Mach alles“ zu den drei Vorschlägen. Import-Knopf oben auf Plan (Woche und Monat); „Immer zu Hause“ (Einstellung `immerDa`, Seite unter Mehr, Knopf „Immer“ in der Import-Vorschau); „Liste teilen“ in der Vorschau, nur mit dem, was noch gekauft werden muss.
+- **Entscheidung:** „Immer zu Hause“ wird beim Anzeigen eingerechnet (`erledigtMitImmerDa`), nicht je Zeitraum gespeichert. So gilt es für jede Woche, jeden Monat und jeden freien Zeitraum. Wieder öffnen („Salz ist alle“) speichert `erledigt: false` nur für diesen Zeitraum. Verworfen: beim Import Häkchen für alle Vorräte anlegen (hätte nur für den Import-Zeitraum gegolten).
+- **Befehle:** `npm test` (271, neu `test/vorrat.test.js`) · `node tools/pruefe-app.cjs` (195).
+- **Fehler:** Test zählte den Knopf, bevor die Seite fertig gezeichnet war (0 statt 1): erst warten, dann zählen. „Haferflocke|n“ brach mitten im Wort, weil der Knopf Platz nahm: `hyphens: auto` mit `lang="de"` und kleinerer Knopf.

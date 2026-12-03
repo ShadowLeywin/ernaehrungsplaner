@@ -5,7 +5,8 @@
 import { formatLang, isoDatum } from '../logik/datum.js';
 import { summeEintraege } from '../logik/naehrwerte.js';
 import { MAX_TAGE, baueUebernahme, einkaufVorschau, importZeitraum, lesePlanImport, offeneZutaten, promptVorlage, vorratSaetze } from '../logik/planimport.js';
-import { mengeText } from '../logik/plan.js';
+import { listeAlsText, mengeText } from '../logik/plan.js';
+import { bereinigeImmerDa } from '../logik/vorrat.js';
 import { APP_NAME } from '../logik/schema.js';
 import { normalisiere } from '../logik/suche.js';
 import { monatUm, monatVon, verschiebeMonat, zeitraumSchluessel } from '../logik/zeitraum.js';
@@ -20,7 +21,8 @@ import { el, haenge, hinweis, icon, zahl } from '../ui.js';
 // Getipptes und die Vorschau überleben ein Neuzeichnen
 // speichern: Namen der neuen Rezepte, die unter „Rezepte“ landen (null = noch nicht gewählt, also alle);
 // vorrat: Zutaten, die Léon schon hat (werden in der Einkaufsliste als erledigt abgehakt)
-const entwurf = { text: '', von: null, bis: null, ergebnis: null, wahl: new Map(), wunsch: '', speichern: null, vorrat: new Set() };
+// offen: „immer zu Hause“-Zutaten, die Léon für diesen Import wieder geöffnet hat (z. B. Öl ist alle)
+const entwurf = { text: '', von: null, bis: null, ergebnis: null, wahl: new Map(), wunsch: '', speichern: null, vorrat: new Set(), offen: new Set() };
 const slotName = (id) => SLOTS.find((s) => s.id === id)?.name ?? id;
 
 export async function zeigePlanImport(wurzel) {
@@ -29,7 +31,8 @@ export async function zeigePlanImport(wurzel) {
   const naechster = monatUm(`${verschiebeMonat(monatVon(heute), 1)}-01`);
   entwurf.von ??= naechster.von;
   entwurf.bis ??= naechster.bis;
-  const [zutaten, rezepte] = await Promise.all([speicher.alleZutaten(), speicher.alleRezepte()]);
+  const [zutaten, rezepte, immerDaRoh] = await Promise.all([speicher.alleZutaten(), speicher.alleRezepte(), speicher.einstellung('immerDa')]);
+  const immerDa = new Set(bereinigeImmerDa(immerDaRoh));
   document.title = `Plan importieren – ${APP_NAME}`;
 
   const von = el('input', { type: 'date', id: 'f-import-von', value: entwurf.von, onchange: (e) => { entwurf.von = e.target.value; } });
@@ -73,6 +76,7 @@ export async function zeigePlanImport(wurzel) {
     entwurf.wahl = new Map();
     entwurf.speichern = null;
     entwurf.vorrat = new Set();
+    entwurf.offen = new Set();
     neuZeichnen();
   };
 
@@ -99,10 +103,10 @@ export async function zeigePlanImport(wurzel) {
     fehlerText,
     el('button', { type: 'button', class: 'knopf', onclick: pruefe }, 'Prüfen'),
 
-    entwurf.ergebnis ? vorschau(entwurf.ergebnis, { zutaten, rezepte }) : null);
+    entwurf.ergebnis ? vorschau(entwurf.ergebnis, { zutaten, rezepte, immerDa }) : null);
 }
 
-function vorschau(ergebnis, { zutaten, rezepte }) {
+function vorschau(ergebnis, { zutaten, rezepte, immerDa }) {
   const offen = offeneZutaten(ergebnis);
   const nachName = new Map(zutaten.map((z) => [normalisiere(z.name), z]));
   const tage = [...new Set(ergebnis.plan.map((p) => p.datum))];
@@ -115,11 +119,53 @@ function vorschau(ergebnis, { zutaten, rezepte }) {
   const zeitraum = importZeitraum(probe.plan);
   const einkauf = einkaufVorschau(probe, { vorhandene: rezepte, zutaten });
   const vorratStand = el('span', { class: 'klein', id: 'planimport-vorrat-stand' });
+  // Hab ich: von Hand abgehakt, oder „immer zu Hause“ und für diesen Import nicht wieder geöffnet
+  const hab = (s) => entwurf.vorrat.has(s) || (immerDa.has(s) && !entwurf.offen.has(s));
   const zeigeVorrat = () => {
-    const hab = einkauf.filter((p) => entwurf.vorrat.has(p.schluessel)).length;
-    vorratStand.textContent = `${einkauf.length - hab} kaufen${hab ? `, ${hab} hast du schon` : ''}`;
+    const da = einkauf.filter((p) => hab(p.schluessel)).length;
+    vorratStand.textContent = `${einkauf.length - da} kaufen${da ? `, ${da} hast du schon` : ''}`;
   };
   zeigeVorrat();
+
+  // Eine Zeile der Einkaufsliste: Haken „hab ich schon“; bei Abgehaktem ein Knopf „Immer“, der die Zutat dauerhaft merkt
+  const vorratZeile = (p, i) => {
+    const s = p.schluessel;
+    const klein = el('small', {});
+    const immerKnopf = el('button', {
+      type: 'button', class: 'chip immer-knopf', 'aria-label': `${p.name} immer zu Hause`,
+      onclick: async () => {
+        immerDa.add(s);
+        entwurf.vorrat.delete(s);
+        await speicher.setzeEinstellung('immerDa', [...immerDa]);
+        zeigeZustand();
+        hinweis(`${p.name} gilt jetzt in jeder Einkaufsliste als da. Ändern unter Mehr → Immer zu Hause.`);
+      },
+    }, 'Immer');
+    const li = el('li', { class: 'haken' });
+    const zeigeZustand = () => {
+      const an = hab(s);
+      li.classList.toggle('erledigt', an);
+      klein.textContent = immerDa.has(s) && !entwurf.offen.has(s) ? 'immer zu Hause' : an ? 'hab ich schon' : (p.stueck ? `etwa ${p.stueck} Stück` : '');
+      immerKnopf.hidden = !an || immerDa.has(s);
+    };
+    haenge(li,
+      el('label', {},
+        el('input', {
+          type: 'checkbox', id: `f-vorrat-${i}`, 'aria-label': `${p.name}: hab ich schon`, checked: hab(s) ? true : null,
+          // An Ort und Stelle: kein Neuzeichnen, damit die Liste beim Abhaken nicht springt
+          onchange: (e) => {
+            if (immerDa.has(s)) { if (e.target.checked) entwurf.offen.delete(s); else entwurf.offen.add(s); }
+            else if (e.target.checked) entwurf.vorrat.add(s); else entwurf.vorrat.delete(s);
+            zeigeZustand();
+            zeigeVorrat();
+          },
+        }),
+        el('span', { class: 'zeile-name' }, p.name, klein),
+        el('span', { class: 'zeile-wert' }, mengeText(p.gramm))),
+      immerKnopf);
+    zeigeZustand();
+    return li;
+  };
 
   const wahlFeld = (name) => {
     const id = `f-wahl-${normalisiere(name).replace(/ /g, '-')}`;
@@ -142,7 +188,12 @@ function vorschau(ergebnis, { zutaten, rezepte }) {
     for (const p of u.plan) await speicher.speicherePlan(p);
     // „Hab ich schon“ als Häkchen in der Einkaufsliste genau dieses Zeitraums
     const z = importZeitraum(u.plan);
-    const vorrat = z ? vorratSaetze(zeitraumSchluessel(z), entwurf.vorrat) : [];
+    // „Immer zu Hause“ braucht kein Häkchen (gilt in jeder Liste); nur ausdrücklich Geöffnetes wird gespeichert
+    const schluessel = z ? zeitraumSchluessel(z) : null;
+    const vorrat = z ? [
+      ...vorratSaetze(schluessel, [...entwurf.vorrat].filter((s) => !immerDa.has(s))),
+      ...[...entwurf.offen].filter((s) => immerDa.has(s)).map((s) => ({ id: `${schluessel}|${s}`, zeitraum: schluessel, schluessel: s, erledigt: false })),
+    ] : [];
     for (const v of vorrat) await speicher.speichereEinkauf(v);
     entwurf.text = '';
     entwurf.ergebnis = null;
@@ -185,16 +236,17 @@ function vorschau(ergebnis, { zutaten, rezepte }) {
     ] : null,
     einkauf.length ? [
       el('div', { class: 'wasser-kopf' }, el('h3', {}, 'Einkaufsliste'), vorratStand),
+      el('button', {
+        type: 'button', class: 'textlink', id: 'planimport-teilen',
+        onclick: async () => {
+          // Geteilt wird nur, was noch gekauft werden muss
+          const erledigt = new Set(einkauf.map((p) => p.schluessel).filter(hab));
+          const titel = `Einkauf ${zeitraum ? (zeitraum.von === zeitraum.bis ? formatTag(zeitraum.von) : formatZeitraum(zeitraum.von, zeitraum.bis)) : ''}`.trim();
+          try { if ((await teileText(listeAlsText(einkauf, [], erledigt, titel), 'Einkaufsliste')) === 'kopiert') hinweis('Liste kopiert.'); } catch { hinweis('Teilen hat nicht geklappt.'); }
+        },
+      }, 'Liste teilen'),
       el('p', { class: 'klein' }, `${zeitraum ? `${zeitraum.von === zeitraum.bis ? formatTag(zeitraum.von) : formatZeitraum(zeitraum.von, zeitraum.bis)}. ` : ''}Alles aus dem Plan, mit Mengen. Hake ab, was du schon zu Hause hast.`),
-      el('ul', { class: 'zeilen', id: 'planimport-einkauf' }, einkauf.map((p, i) => el('li', { class: entwurf.vorrat.has(p.schluessel) ? 'haken erledigt' : 'haken' },
-        el('label', {},
-          el('input', {
-            type: 'checkbox', id: `f-vorrat-${i}`, 'aria-label': `${p.name}: hab ich schon`, checked: entwurf.vorrat.has(p.schluessel) ? true : null,
-            // An Ort und Stelle: kein Neuzeichnen, damit die Liste beim Abhaken nicht springt
-            onchange: (e) => { if (e.target.checked) entwurf.vorrat.add(p.schluessel); else entwurf.vorrat.delete(p.schluessel); e.target.closest('.haken').classList.toggle('erledigt', e.target.checked); zeigeVorrat(); },
-          }),
-          el('span', { class: 'zeile-name' }, p.name, el('small', {}, entwurf.vorrat.has(p.schluessel) ? 'hab ich schon' : (p.stueck ? `etwa ${p.stueck} Stück` : ''))),
-          el('span', { class: 'zeile-wert' }, mengeText(p.gramm)))))),
+      el('ul', { class: 'zeilen', id: 'planimport-einkauf' }, einkauf.map((p, i) => vorratZeile(p, i))),
     ] : null,
     el('h3', {}, 'Tage'),
     el('ul', { class: 'zeilen', id: 'planimport-tage' }, tage.map((datum) => {

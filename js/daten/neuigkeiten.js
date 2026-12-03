@@ -7,6 +7,8 @@ export const NEUIGKEITEN = [
     datum: '2026-12-03',
     titel: 'Plan-Import mit Einkaufsliste',
     punkte: [
+      'Immer zu Hause: Salz, Öl, Gewürze und alles, was du nie kaufen musst, unter Mehr → „Immer zu Hause“ oder in der Import-Vorschau mit „Immer“ merken. In jeder Einkaufsliste ist es dann schon erledigt; ist es doch mal alle, nimm den Haken nur in dieser Liste heraus.',
+      'Plan → „Importieren“ steht jetzt oben neben „Angebote“. In der Import-Vorschau teilst du die Einkaufsliste mit „Liste teilen“, nur mit dem, was du noch kaufen musst.',
       'Plan aus einem Chat importieren findest du jetzt auch unter Mehr → Lebensmittel → „Plan aus Chat importieren“ (und weiter unter Plan → „Plan importieren“).',
       'Die Vorschau zeigt die Einkaufsliste für den Zeitraum mit allen Mengen. Hake ab, was du schon zu Hause hast; in der Einkaufsliste ist es dann schon erledigt.',
       'Neue Rezepte aus dem Chat: Du wählst, welche unter „Rezepte“ gespeichert werden. Ohne Haken stehen ihre Zutaten trotzdem im Plan („aus …“) und auf der Einkaufsliste.',
