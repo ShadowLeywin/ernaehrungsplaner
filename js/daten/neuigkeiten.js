@@ -4,6 +4,17 @@
 export const NEUIGKEITEN = [
   {
     version: '1.0.0',
+    datum: '2026-12-03',
+    titel: 'Plan-Import mit Einkaufsliste',
+    punkte: [
+      'Plan aus einem Chat importieren findest du jetzt auch unter Mehr → Lebensmittel → „Plan aus Chat importieren“ (und weiter unter Plan → „Plan importieren“).',
+      'Die Vorschau zeigt die Einkaufsliste für den Zeitraum mit allen Mengen. Hake ab, was du schon zu Hause hast; in der Einkaufsliste ist es dann schon erledigt.',
+      'Neue Rezepte aus dem Chat: Du wählst, welche unter „Rezepte“ gespeichert werden. Ohne Haken stehen ihre Zutaten trotzdem im Plan („aus …“) und auf der Einkaufsliste.',
+      '„Übernehmen und zur Einkaufsliste“ führt direkt zur fertigen Liste. Rückgängig nimmt Plan, Rezepte und Häkchen zurück.',
+    ],
+  },
+  {
+    version: '1.0.0',
     datum: '2026-11-23',
     titel: 'Angebote aus Screenshots',
     punkte: [

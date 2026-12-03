@@ -246,7 +246,8 @@ export async function zeigeEinkauf(wurzel, teile) {
     ].filter(Boolean).join(' ')),
     gesamt ? stand : null,
     liste.length ? preisKarte() : null,
-    liste.length === 0 && eigene.length === 0 ? el('p', { class: 'leer' }, 'Die Liste ist leer. Plane Mahlzeiten in diesem Zeitraum, dann stehen die Zutaten hier.') : null,
+    liste.length === 0 && eigene.length === 0 ? el('p', { class: 'leer' }, 'Die Liste ist leer. Plane Mahlzeiten in diesem Zeitraum, dann stehen die Zutaten hier. ',
+      el('a', { class: 'textlink', href: '#/woche/import' }, 'Plan aus einem Chat importieren')) : null,
     gruppen.map((g) => [
       el('h2', {}, kategorieName(g.kategorie)),
       el('ul', { class: 'zeilen' }, g.posten.map((p) => zeile({

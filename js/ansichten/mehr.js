@@ -38,6 +38,8 @@ const MENUE = [
     { id: 'mahlzeiten', titel: 'Anteile der Mahlzeiten', stand: (w) => anteileText(w.anteile) },
   ] },
   { gruppe: 'Lebensmittel', eintraege: [
+    // Gesucht und nicht gefunden (Léon, 03.12.2026): der Import gehört auch hierher, nicht nur ans Ende der Woche
+    { id: 'planimport', titel: 'Plan aus Chat importieren', adresse: '#/woche/import', stand: () => 'Ernährungsberater, Rezepte, Einkaufsliste' },
     { id: 'zutaten', titel: 'Zutaten und Mag-Liste', adresse: '#/zutaten', stand: (w) => anzahlText(w.vorlieben, 'Angabe in der Mag-Liste', 'Angaben in der Mag-Liste', 'Eigene Zutaten und Vorlieben') },
     { id: 'unterwegs', titel: 'Unterwegs', stand: (w) => w.unterwegs },
     { id: 'angebote', titel: 'Angebote', adresse: '#/angebote', stand: (w) => anzahlText(w.angebote, 'Angebot', 'Angebote', 'Noch keine Angebote') },

@@ -4,10 +4,12 @@
 
 import { formatLang, isoDatum } from '../logik/datum.js';
 import { summeEintraege } from '../logik/naehrwerte.js';
-import { MAX_TAGE, baueUebernahme, lesePlanImport, offeneZutaten, promptVorlage } from '../logik/planimport.js';
+import { MAX_TAGE, baueUebernahme, einkaufVorschau, importZeitraum, lesePlanImport, offeneZutaten, promptVorlage, vorratSaetze } from '../logik/planimport.js';
+import { mengeText } from '../logik/plan.js';
 import { APP_NAME } from '../logik/schema.js';
 import { normalisiere } from '../logik/suche.js';
-import { monatUm, monatVon, verschiebeMonat } from '../logik/zeitraum.js';
+import { monatUm, monatVon, verschiebeMonat, zeitraumSchluessel } from '../logik/zeitraum.js';
+import { formatTag, formatZeitraum } from '../logik/datum.js';
 import { SLOTS, TAGESTYPEN } from '../logik/ziele.js';
 import { beraterPrompt } from '../logik/berater.js';
 import { teileText } from '../plattform.js';
@@ -16,7 +18,9 @@ import * as speicher from '../speicher.js';
 import { el, haenge, hinweis, icon, zahl } from '../ui.js';
 
 // Getipptes und die Vorschau überleben ein Neuzeichnen
-const entwurf = { text: '', von: null, bis: null, ergebnis: null, wahl: new Map(), wunsch: '' };
+// speichern: Namen der neuen Rezepte, die unter „Rezepte“ landen (null = noch nicht gewählt, also alle);
+// vorrat: Zutaten, die Léon schon hat (werden in der Einkaufsliste als erledigt abgehakt)
+const entwurf = { text: '', von: null, bis: null, ergebnis: null, wahl: new Map(), wunsch: '', speichern: null, vorrat: new Set() };
 const slotName = (id) => SLOTS.find((s) => s.id === id)?.name ?? id;
 
 export async function zeigePlanImport(wurzel) {
@@ -67,6 +71,8 @@ export async function zeigePlanImport(wurzel) {
     if (!ergebnis.ok) { entwurf.ergebnis = null; fehlerText.textContent = ergebnis.fehler.join(' '); return; }
     entwurf.ergebnis = ergebnis;
     entwurf.wahl = new Map();
+    entwurf.speichern = null;
+    entwurf.vorrat = new Set();
     neuZeichnen();
   };
 
@@ -100,8 +106,20 @@ function vorschau(ergebnis, { zutaten, rezepte }) {
   const offen = offeneZutaten(ergebnis);
   const nachName = new Map(zutaten.map((z) => [normalisiere(z.name), z]));
   const tage = [...new Set(ergebnis.plan.map((p) => p.datum))];
-  // Vorschau ohne Kennungen: dieselbe Rechnung wie beim Übernehmen, damit gezeigt wird, was gespeichert würde
-  const probe = baueUebernahme(ergebnis, { wahl: entwurf.wahl, vorhandene: rezepte, neueId: () => 'vorschau' });
+  // Neue Rezepte (nicht schon in Elan): anfangs alle zum Speichern gewählt
+  const neueRezepte = ergebnis.rezepte.filter((r) => !r.vorhanden);
+  entwurf.speichern ??= new Set(neueRezepte.map((r) => normalisiere(r.name)));
+  // Vorschau mit eindeutigen Kennungen: dieselbe Rechnung wie beim Übernehmen, damit gezeigt wird, was gespeichert würde
+  let vorschauNr = 0;
+  const probe = baueUebernahme(ergebnis, { wahl: entwurf.wahl, vorhandene: rezepte, speichern: entwurf.speichern, neueId: () => `vorschau-${++vorschauNr}` });
+  const zeitraum = importZeitraum(probe.plan);
+  const einkauf = einkaufVorschau(probe, { vorhandene: rezepte, zutaten });
+  const vorratStand = el('span', { class: 'klein', id: 'planimport-vorrat-stand' });
+  const zeigeVorrat = () => {
+    const hab = einkauf.filter((p) => entwurf.vorrat.has(p.schluessel)).length;
+    vorratStand.textContent = `${einkauf.length - hab} kaufen${hab ? `, ${hab} hast du schon` : ''}`;
+  };
+  zeigeVorrat();
 
   const wahlFeld = (name) => {
     const id = `f-wahl-${normalisiere(name).replace(/ /g, '-')}`;
@@ -119,22 +137,27 @@ function vorschau(ergebnis, { zutaten, rezepte }) {
   };
 
   const uebernimm = async () => {
-    const u = baueUebernahme(ergebnis, { wahl: entwurf.wahl, vorhandene: rezepte, neueId: () => crypto.randomUUID() });
+    const u = baueUebernahme(ergebnis, { wahl: entwurf.wahl, vorhandene: rezepte, speichern: entwurf.speichern, neueId: () => crypto.randomUUID() });
     for (const r of u.rezepte) await speicher.speichereRezept(r);
     for (const p of u.plan) await speicher.speicherePlan(p);
-    const erster = u.plan[0]?.datum;
+    // „Hab ich schon“ als Häkchen in der Einkaufsliste genau dieses Zeitraums
+    const z = importZeitraum(u.plan);
+    const vorrat = z ? vorratSaetze(zeitraumSchluessel(z), entwurf.vorrat) : [];
+    for (const v of vorrat) await speicher.speichereEinkauf(v);
     entwurf.text = '';
     entwurf.ergebnis = null;
-    hinweis(`${u.plan.length} Plan-Einträge und ${u.rezepte.length} ${u.rezepte.length === 1 ? 'Rezept' : 'Rezepte'} übernommen.`, {
+    hinweis(`${u.plan.length} Plan-Einträge${u.rezepte.length ? ` und ${u.rezepte.length} ${u.rezepte.length === 1 ? 'Rezept' : 'Rezepte'}` : ''} übernommen. Hier ist deine Einkaufsliste.`, {
       aktion: 'Rückgängig',
       beiAktion: async () => {
         for (const p of u.plan) await speicher.loeschePlan(p.id);
         for (const r of u.rezepte) await speicher.loescheRezept(r.id);
+        for (const v of vorrat) await speicher.loescheEinkauf(v.id);
         hinweis('Import zurückgenommen.');
         neuZeichnen();
       },
     });
-    gehe(erster ? `/woche/monat/${monatVon(erster)}` : '/woche');
+    // Direkt zur Einkaufsliste des importierten Zeitraums: dort steht alles mit Gramm, Vorhandenes abgehakt
+    gehe(z ? `/einkauf/${z.von}/${z.bis}` : '/woche');
   };
 
   return el('section', { class: 'stapel', id: 'planimport-vorschau', 'aria-label': 'Vorschau' },
@@ -149,14 +172,39 @@ function vorschau(ergebnis, { zutaten, rezepte }) {
       el('ul', { class: 'zeilen', id: 'planimport-offen' }, offen.map(wahlFeld)),
     ] : null,
     probe.ausgelassen.length ? el('p', { class: 'klein' }, `Ausgelassen: ${probe.ausgelassen.join('; ')}.`) : null,
+    neueRezepte.length ? [
+      el('h3', {}, 'In deine Rezepte übernehmen?'),
+      el('p', { class: 'klein' }, 'Mit Haken landet das Rezept unter „Rezepte“. Ohne Haken stehen seine Zutaten trotzdem im Plan und auf der Einkaufsliste.'),
+      el('ul', { class: 'zeilen', id: 'planimport-rezepte' }, neueRezepte.map((r, i) => el('li', { class: 'haken' },
+        el('label', {},
+          el('input', {
+            type: 'checkbox', id: `f-rezept-speichern-${i}`, checked: entwurf.speichern.has(normalisiere(r.name)) ? true : null,
+            onchange: (e) => { if (e.target.checked) entwurf.speichern.add(normalisiere(r.name)); else entwurf.speichern.delete(normalisiere(r.name)); neuZeichnen(); },
+          }),
+          el('span', { class: 'zeile-name' }, r.name, el('small', {}, `${r.zutaten.length} Zutaten, ${r.portionen} ${r.portionen === 1 ? 'Portion' : 'Portionen'}${r.schritte.length ? `, ${r.schritte.length} ${r.schritte.length === 1 ? 'Schritt' : 'Schritte'}` : ''}`)))))),
+    ] : null,
+    einkauf.length ? [
+      el('div', { class: 'wasser-kopf' }, el('h3', {}, 'Einkaufsliste'), vorratStand),
+      el('p', { class: 'klein' }, `${zeitraum ? `${zeitraum.von === zeitraum.bis ? formatTag(zeitraum.von) : formatZeitraum(zeitraum.von, zeitraum.bis)}. ` : ''}Alles aus dem Plan, mit Mengen. Hake ab, was du schon zu Hause hast.`),
+      el('ul', { class: 'zeilen', id: 'planimport-einkauf' }, einkauf.map((p, i) => el('li', { class: entwurf.vorrat.has(p.schluessel) ? 'haken erledigt' : 'haken' },
+        el('label', {},
+          el('input', {
+            type: 'checkbox', id: `f-vorrat-${i}`, 'aria-label': `${p.name}: hab ich schon`, checked: entwurf.vorrat.has(p.schluessel) ? true : null,
+            // An Ort und Stelle: kein Neuzeichnen, damit die Liste beim Abhaken nicht springt
+            onchange: (e) => { if (e.target.checked) entwurf.vorrat.add(p.schluessel); else entwurf.vorrat.delete(p.schluessel); e.target.closest('.haken').classList.toggle('erledigt', e.target.checked); zeigeVorrat(); },
+          }),
+          el('span', { class: 'zeile-name' }, p.name, el('small', {}, entwurf.vorrat.has(p.schluessel) ? 'hab ich schon' : (p.stueck ? `etwa ${p.stueck} Stück` : ''))),
+          el('span', { class: 'zeile-wert' }, mengeText(p.gramm)))))),
+    ] : null,
+    el('h3', {}, 'Tage'),
     el('ul', { class: 'zeilen', id: 'planimport-tage' }, tage.map((datum) => {
       const posten = probe.plan.filter((p) => p.datum === datum);
       return el('li', { class: 'zeile' },
         el('span', { class: 'zeile-name' }, formatLang(datum),
-          el('small', {}, posten.length ? posten.map((p) => `${slotName(p.slot)}: ${p.name}`).join(' · ') : 'nichts zuordenbar')),
+          el('small', {}, posten.length ? [...new Set(posten.map((p) => `${slotName(p.slot)}: ${p.gericht ?? p.name}`))].join(' · ') : 'nichts zuordenbar')),
         el('span', { class: 'zeile-wert' }, `${zahl(summeEintraege(posten).kcal ?? 0)} kcal`));
     })),
     el('div', { class: 'knopfreihe' },
       el('button', { type: 'button', class: 'knopf leise', onclick: () => { entwurf.ergebnis = null; neuZeichnen(); } }, 'Verwerfen'),
-      el('button', { type: 'button', class: 'knopf', disabled: probe.plan.length || probe.rezepte.length ? null : true, onclick: uebernimm }, 'Übernehmen')));
+      el('button', { type: 'button', class: 'knopf', disabled: probe.plan.length || probe.rezepte.length ? null : true, onclick: uebernimm }, einkauf.length ? 'Übernehmen und zur Einkaufsliste' : 'Übernehmen')));
 }

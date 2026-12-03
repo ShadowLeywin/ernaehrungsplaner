@@ -491,3 +491,11 @@ Ein Eintrag pro Runde, höchstens 8 Zeilen. Keine persönlichen Gesundheitsdaten
 - **Gebaut:** `js/logik/angebotsprompt.js` mit `angebotsPrompt` (setzt eigene Märkte und Einkaufsliste ein), `leseAngebotsAntwort` (Zäune weg, dann `leseProspektDatei`), `mischeProspekt` (je Markt ersetzen, Abgelaufenes weg) und `angeboteAusArtikeln`. Die Seite Prospekte hat drei Schritte, ein Antwortfeld und „Antwort laden“.
 - **Entscheidung:** Mischen statt Ersetzen, auch beim Laden einer Datei, damit Léon Markt für Markt einlesen kann. Verworfen: alles ersetzen (jeder zweite Markt hätte den ersten gelöscht).
 - **Befehle:** `npm test` (267, neu `test/angebotsprompt.test.js`) · `node tools/pruefe-app.cjs` (192).
+
+## Session 17, Runde: Plan-Import mit Einkaufsliste und Rezeptwahl (03.12.2026)
+
+- **Was und warum:** Léon: „Wo ist die Funktion, die den Plan aus dem Ernährungsberater-Chat reintut? Beim Import direkt in die Einkaufsliste, mit Gramm, abwählen, was ich schon habe, und fragen, ob Rezepte gespeichert werden.“ Der Import gab es schon (P2.2, unter Plan ganz unten), war aber nicht zu finden. Jetzt auch unter Mehr → Lebensmittel und auf der leeren Einkaufsliste.
+- **Gebaut:** `baueUebernahme` mit Option `speichern` (nicht gespeicherte Rezepte stehen als Zutaten mit `gericht` im Plan), `einkaufVorschau`, `importZeitraum`, `vorratSaetze` in `js/logik/planimport.js`; Vorschau mit Rezept-Haken und Einkaufsliste („hab ich schon“ an Ort und Stelle), danach direkt zur Einkaufsliste des Zeitraums.
+- **Entscheidung:** „Hab ich schon“ wird als normales Häkchen der Einkaufsliste gespeichert, kein neuer Speicher und keine neue Schema-Version. Verworfen: abgewählte Rezepte trotzdem versteckt speichern (zweite Art Rezept, mehr Sonderfälle).
+- **Befehle:** `npm test` (269) · `node tools/pruefe-app.cjs` (194).
+- **Fehler:** Test suchte „Reis: hab ich schon“, die Basisliste heißt „Reis, weiß (roh)“; Test mit regulärem Ausdruck. Reihenfolge aus IndexedDB `getAll()` folgt der zufälligen Kennung: im Test sortieren.

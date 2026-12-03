@@ -4,6 +4,7 @@
 
 import { istGueltig, tageZwischen } from './datum.js';
 import { findeZutat, leseZutatZeile, ordneZu } from './import.js';
+import { einkaufsliste } from './plan.js';
 import { rezeptAlsZutat } from './rezepte.js';
 import { normalisiere } from './suche.js';
 import { SLOTS } from './ziele.js';
@@ -126,7 +127,9 @@ export function offeneZutaten(ergebnis) {
  * Neue Rezepte bekommen bei Namensgleichheit mit einem vorhandenen nicht dessen Platz: Vorhandene werden genutzt, nicht überschrieben.
  * Liefert { rezepte: [neue Rezepte], plan: [Plan-Posten], ausgelassen: [satz] }.
  */
-export function baueUebernahme(ergebnis, { wahl = new Map(), vorhandene = [], neueId, jetzt = new Date().toISOString() }) {
+// speichern: Set normalisierter Rezeptnamen, die in „Rezepte“ gespeichert werden; null = alle (wie bisher).
+// Ein neues Rezept, das nicht gespeichert werden soll, steht im Plan als seine Zutaten (gleiche Gramm, gleiche Einkaufsliste).
+export function baueUebernahme(ergebnis, { wahl = new Map(), vorhandene = [], neueId, jetzt = new Date().toISOString(), speichern = null }) {
   const zuordnung = (name, treffer) => treffer ?? wahl.get(normalisiere(name)) ?? null;
   const ausgelassen = [];
   const neue = [];
@@ -147,6 +150,11 @@ export function baueUebernahme(ergebnis, { wahl = new Map(), vorhandene = [], ne
       if (!(gramm > 0)) { ausgelassen.push(`${r.name}: „${z.name}“ ohne Menge`); continue; }
       teile.push({ zutatId: zutat.id, name: zutat.name, marke: zutat.marke ?? '', gramm, je100: zutat.je100 });
     }
+    if (speichern && !speichern.has(normalisiere(r.name))) {
+      // Nur für den Plan: kein Eintrag unter „Rezepte“, die Zutaten werden je Portion eingeplant
+      rezeptNach.set(normalisiere(r.name), { nurPlan: true, name: r.name, portionen: r.portionen, zutaten: teile });
+      continue;
+    }
     const rezept = { id: neueId(), name: r.name, portionen: r.portionen, zutaten: teile, schritte: r.schritte.map((t) => ({ text: t })), erstellt: jetzt, geaendert: jetzt };
     if (ergebnis.quelle?.link) rezept.quelle = ergebnis.quelle.link;
     neue.push(rezept);
@@ -157,6 +165,11 @@ export function baueUebernahme(ergebnis, { wahl = new Map(), vorhandene = [], ne
     if (p.art === 'rezept') {
       const rezept = rezeptNach.get(normalisiere(p.rezeptName));
       if (!rezept) { ausgelassen.push(`${p.datum}: Rezept „${p.rezeptName}“ fehlt`); continue; }
+      if (rezept.nurPlan) {
+        // gericht: woher die Zutat stammt, damit der Plan „aus Overnight Oats“ zeigen kann
+        for (const t of rezept.zutaten) plan.push({ id: neueId(), datum: p.datum, slot: p.slot, zutatId: t.zutatId, name: t.name, marke: t.marke, gramm: Math.round((t.gramm * p.portionen) / rezept.portionen), je100: t.je100, gericht: rezept.name, erstellt: jetzt });
+        continue;
+      }
       const alsZutat = rezeptAlsZutat(rezept);
       const portionGramm = alsZutat.portionen[0]?.gramm ?? 0;
       if (!(portionGramm > 0)) { ausgelassen.push(`${p.datum}: Rezept „${p.rezeptName}“ hat keine Zutaten mit Menge`); continue; }
@@ -187,3 +200,27 @@ export function promptVorlage({ von, bis, inhalt = '' }) {
     inhalt || '(hier einfügen)',
   ].join('\n');
 }
+
+/* ---------- Einkaufsliste direkt aus dem Import ---------- */
+
+/** Zeitraum des Imports: erster bis letzter Tag mit Plan-Einträgen; null ohne Plan */
+export function importZeitraum(plan) {
+  const tage = plan.map((p) => p.datum).filter(istGueltig).sort();
+  return tage.length ? { von: tage[0], bis: tage.at(-1) } : null;
+}
+
+/**
+ * Einkaufsliste, wie sie nach dem Übernehmen für den Zeitraum des Imports entsteht (gleiche Rechnung wie die Seite
+ * Einkaufsliste): uebernahme aus baueUebernahme, vorhandene Rezepte und Zutaten wie gespeichert.
+ */
+export function einkaufVorschau(uebernahme, { vorhandene = [], zutaten = [] } = {}) {
+  const rezepte = new Map([...vorhandene, ...uebernahme.rezepte].map((r) => [r.id, r]));
+  return einkaufsliste(uebernahme.plan, rezepte, new Map(zutaten.map((z) => [z.id, z])));
+}
+
+/**
+ * „Hab ich schon“ als Häkchen der Einkaufsliste für den Zeitraum speichern: gleiche Sätze, wie die Seite sie beim
+ * Abhaken anlegt (Kennung "<zeitraum>|<zutat>"), damit die Liste sie ohne Sonderfall als erledigt zeigt.
+ */
+export const vorratSaetze = (zeitraumSchluessel, schluessel) => [...schluessel].map((s) => ({ id: `${zeitraumSchluessel}|${s}`, zeitraum: zeitraumSchluessel, schluessel: s, erledigt: true }));
+

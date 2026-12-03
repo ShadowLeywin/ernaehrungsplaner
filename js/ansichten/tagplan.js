@@ -57,7 +57,7 @@ export async function zeigeTagPlan(wurzel, datumTeil) {
         }, icon('plus'))),
       liste.length ? el('ul', { class: 'eintraege' }, liste.map((p) => el('li', {},
         el('button', { type: 'button', class: p.uebernommen ? 'eintrag erledigt' : 'eintrag', onclick: () => oeffneEintrag({ eintrag: p, beiFertig: neuZeichnen, ziel: 'plan' }) },
-          el('span', { class: 'eintrag-name' }, p.name, p.uebernommen ? el('small', {}, 'im Tagebuch') : (p.rezeptId ? el('small', {}, 'Rezept') : null)),
+          el('span', { class: 'eintrag-name' }, p.name, p.uebernommen ? el('small', {}, 'im Tagebuch') : (p.rezeptId ? el('small', {}, 'Rezept') : (p.gericht ? el('small', {}, `aus ${p.gericht}`) : null))),
           el('span', { class: 'eintrag-menge' }, `${zahl(p.gramm, 1)} g`),
           el('span', { class: 'eintrag-kcal' }, `${zahl(fuerMenge(p.je100, p.gramm).kcal ?? 0)} kcal`))))) : null)))),
     offen.length ? el('div', { class: 'knopfreihe' }, el('button', { type: 'button', class: 'knopf', onclick: uebernehmen }, 'Ins Tagebuch übernehmen')) : null);

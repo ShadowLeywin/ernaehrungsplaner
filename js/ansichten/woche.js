@@ -106,7 +106,7 @@ function tagBereich({ datum, istHeute, posten, typ, ziele, warnungen }) {
       }, icon('plus'))),
     posten.length ? el('ul', { class: 'eintraege' }, posten.map((p) => el('li', {},
       el('button', { type: 'button', class: p.uebernommen ? 'eintrag erledigt' : 'eintrag', onclick: () => oeffneEintrag({ eintrag: p, beiFertig: neuZeichnen, ziel: 'plan' }) },
-        el('span', { class: 'eintrag-name' }, p.name, el('small', {}, p.uebernommen ? `${slotName(p.slot)}, im Tagebuch` : slotName(p.slot))),
+        el('span', { class: 'eintrag-name' }, p.name, el('small', {}, [slotName(p.slot), p.gericht ? `aus ${p.gericht}` : null, p.uebernommen ? 'im Tagebuch' : null].filter(Boolean).join(', '))),
         el('span', { class: 'eintrag-menge' }, `${zahl(p.gramm, 1)} g`),
         el('span', { class: 'eintrag-kcal' }, `${zahl(fuerMenge(p.je100, p.gramm).kcal ?? 0)} kcal`))))) : null,
     posten.filter((p) => warnungen.has(p.id)).map((p) => {
