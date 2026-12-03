@@ -2043,18 +2043,45 @@ async function planImportLauf(browser) {
   await feld.fill('Apfel');
   await feld.dispatchEvent('change');
   await seite.waitForFunction(() => document.querySelector('#planimport-stand')?.innerText.startsWith('3 Plan-Einträge'));
+  // Einkaufsliste schon in der Vorschau, mit Mengen; Reis „hab ich schon“
+  const vorschauListe = (await seite.locator('#planimport-einkauf').innerText()).replace(/\s+/g, ' ');
+  await seite.getByRole('checkbox', { name: /^Reis.*hab ich schon/ }).check();
+  const vorratStand = await seite.locator('#planimport-vorrat-stand').innerText();
+  const rezeptHaken = await seite.locator('#f-rezept-speichern-0').isChecked();
+  await bild(seite, '53b-planimport-einkauf');
   const ohneNetz = fremd.size;
-  await seite.getByRole('button', { name: 'Übernehmen' }).click();
-  await seite.locator('.monatswoche').first().waitFor();
+  await seite.getByRole('button', { name: 'Übernehmen und zur Einkaufsliste' }).click();
+  await seite.waitForFunction(() => location.hash.startsWith('#/einkauf/'));
+  await seite.locator('.haken', { hasText: 'Reis' }).waitFor();
   const adresse = await seite.evaluate(() => location.hash);
+  const reisErledigt = await seite.locator('.haken', { hasText: 'Reis' }).first().getAttribute('class');
+  const einkaufSeite = (await seite.locator('main, #app, body').first().innerText()).replace(/\s+/g, ' ');
   const geplant = await seite.evaluate(() => new Promise((ok) => { const a = indexedDB.open('elan'); a.onsuccess = () => { const t = a.result.transaction(['plan', 'rezepte']); const p = t.objectStore('plan').getAll(); const r = t.objectStore('rezepte').getAll(); t.oncomplete = () => { a.result.close(); ok({ plan: p.result.map((x) => `${x.datum} ${x.slot} ${x.name} ${x.gramm} g`), rezepte: r.result.map((x) => `${x.name}: ${x.zutaten.length} Zutaten`) }); }; }; }));
-  pruefe('Übernehmen legt Plan-Posten und Rezept an und zeigt den Monat; kein Netz',
-    adresse === '#/woche/monat/2026-12' && geplant.plan.length === 3 && geplant.rezepte.join() === 'Testbrei: 2 Zutaten' && geplant.plan.some((p) => p.includes('Testbrei 145 g')) && ohneNetz === 0,
+  pruefe('Import: Einkaufsliste mit Mengen in der Vorschau, „Hab ich schon“ wird in der Einkaufsliste abgehakt',
+    /Haferflocken 60 g/.test(vorschauListe) && /Reis[^0-9]*80 g/.test(vorschauListe) && /hab ich schon|kaufen/.test(vorratStand) && /1 hast du schon/.test(vorratStand) && rezeptHaken
+      && adresse === '#/einkauf/2026-12-01/2026-12-02' && /erledigt/.test(reisErledigt) && /Haferflocken/.test(einkaufSeite),
+    `Vorschau „${vorschauListe.slice(0, 90)}“; ${vorratStand}; Rezept-Haken ${rezeptHaken}; danach ${adresse}, Reis „${reisErledigt}“`);
+  pruefe('Übernehmen legt Plan-Posten und Rezept an; kein Netz',
+    geplant.plan.length === 3 && geplant.rezepte.join() === 'Testbrei: 2 Zutaten' && geplant.plan.some((p) => p.includes('Testbrei 145 g')) && ohneNetz === 0,
     `${adresse}; ${geplant.plan.join(' | ')}; ${geplant.rezepte.join(', ')}; fremde Hosts ${ohneNetz}`);
   await seite.locator('.hinweis').getByRole('button', { name: 'Rückgängig' }).click();
   await seite.locator('.hinweis', { hasText: 'zurückgenommen' }).waitFor();
-  const danach = await seite.evaluate(() => new Promise((ok) => { const a = indexedDB.open('elan'); a.onsuccess = () => { const t = a.result.transaction(['plan', 'rezepte']); const p = t.objectStore('plan').count(); const r = t.objectStore('rezepte').count(); t.oncomplete = () => { a.result.close(); ok(`${p.result}/${r.result}`); }; }; }));
-  pruefe('Rückgängig nimmt den ganzen Import zurück', danach === '0/0', `Plan/Rezepte danach: ${danach}`);
+  const zaehle = () => seite.evaluate(() => new Promise((ok) => { const a = indexedDB.open('elan'); a.onsuccess = () => { const t = a.result.transaction(['plan', 'rezepte', 'einkauf']); const p = t.objectStore('plan').count(); const r = t.objectStore('rezepte').count(); const e = t.objectStore('einkauf').count(); t.oncomplete = () => { a.result.close(); ok(`${p.result}/${r.result}/${e.result}`); }; }; }));
+  const danach = await zaehle();
+  pruefe('Rückgängig nimmt den ganzen Import zurück, auch die Häkchen', danach === '0/0/0', `Plan/Rezepte/Häkchen danach: ${danach}`);
+  // Rezept nicht speichern: seine Zutaten stehen trotzdem im Plan, mit „aus Testbrei“
+  await seite.goto(`${URL_APP}#/woche/import`);
+  await seite.locator('#f-planimport-text').fill(datei);
+  await seite.getByRole('button', { name: 'Prüfen' }).click();
+  await seite.locator('#f-rezept-speichern-0').uncheck();
+  await seite.waitForFunction(() => document.querySelector('#planimport-stand')?.innerText.includes('0 neue Rezepte'));
+  await seite.getByRole('button', { name: /^Übernehmen/ }).click();
+  await seite.waitForFunction(() => location.hash.startsWith('#/einkauf/'));
+  const ohneRezept = await seite.evaluate(() => new Promise((ok) => { const a = indexedDB.open('elan'); a.onsuccess = () => { const t = a.result.transaction(['plan', 'rezepte']); const p = t.objectStore('plan').getAll(); const r = t.objectStore('rezepte').count(); t.oncomplete = () => { a.result.close(); ok({ plan: p.result.filter((x) => x.gericht).map((x) => `${x.name} (${x.gericht})`), rezepte: r.result }); }; }; }));
+  pruefe('Rezept abgewählt: nicht unter Rezepte, seine Zutaten trotzdem im Plan', ohneRezept.rezepte === 0 && [...ohneRezept.plan].sort().join() === 'Apfel (Testbrei),Haferflocken (Testbrei)',
+    `Rezepte ${ohneRezept.rezepte}; Plan: ${ohneRezept.plan.join(', ')}`);
+  await seite.locator('.hinweis').getByRole('button', { name: 'Rückgängig' }).click();
+  await seite.locator('.hinweis', { hasText: 'zurückgenommen' }).waitFor();
   await seite.goto(`${URL_APP}#/woche/import`);
   await seite.locator('#f-planimport-text').waitFor();
   await seite.setViewportSize({ width: 320, height: 640 });

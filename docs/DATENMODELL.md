@@ -25,7 +25,7 @@ Stand: Schema-Version 9 (App 1.0.0). Maßgeblich im Code: `js/logik/schema.js` u
 | `preise` (ab 9) | `id` | Kennung `<zutatId>\|<marktId>` (ein Preis je Zutat und Markt); `zutatId`, `marktId`, `preis` (Euro je Packung), `packungGramm`, `datum` | – |
 | `symptome` (ab 6) | `id` | `art`, `staerke` (1 bis 5), `datum`, freiwillig `zeit`, `notiz`; `eintragIds` (zugeordnete Tagebuch-Einträge) | `datum` |
 | `einstellungen` | `schluessel` | `wert`; Schlüssel: `ziele`, `woche`, `slotAnteile` (Prozent je Slot, Summe 100), `gesundheit` (Wochenziel Gewicht, Wasser, Schlaf, Schritte), `referenzgruppe` (`geschlecht`, `alter`), `letztesBackup` | – |
-| `plan` (ab 3) | `id` | wie `eintraege` (`datum`, `slot`, `zutatId`, `name`, `gramm`, `je100`, `rezeptId`), dazu `uebernommen` | `datum` |
+| `plan` (ab 3) | `id` | wie `eintraege` (`datum`, `slot`, `zutatId`, `name`, `gramm`, `je100`, `rezeptId`), dazu `uebernommen`; freiwillig `gericht` (seit 03.12.2026: Name eines importierten Rezepts, das nicht gespeichert wurde und deshalb als Zutaten im Plan steht) | `datum` |
 | `einkauf` (ab 3) | `id` | `zeitraum` (ab 8: `<von>..<bis>`, z. B. `2026-11-23..2026-11-29`; bis 7: `woche` = Datum des Montags); Häkchen: `schluessel`, `erledigt`, Kennung `<zeitraum>\|<zutatId>`; eigener Posten: `eigen`, `name`, `erledigt` | `zeitraum` (bis 7: `woche`) |
 | `rezepte` (ab 2) | `id` | `name`, `portionen`, `zutaten` [{`zutatId`, `name`, `marke`, `gramm`, `je100` (Kopie)}], `schritte` [{`text`, `prinzip`}], `erstellt`, `geaendert`; freiwillig fürs Vorkochen: `gewichtGekocht`, `haltbarTage`, `einfrierbar` | – |
 | `vorlieben` (ab 4) | `zutatId` | `mag` (J, R, K, N, S), `notiz` | – |

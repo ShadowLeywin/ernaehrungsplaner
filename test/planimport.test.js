@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
 import test from 'node:test';
-import { baueUebernahme, entferneZaeune, lesePlanImport, offeneZutaten, promptVorlage } from '../js/logik/planimport.js';
+import { baueUebernahme, einkaufVorschau, entferneZaeune, importZeitraum, lesePlanImport, offeneZutaten, promptVorlage, vorratSaetze } from '../js/logik/planimport.js';
 
 const BEISPIEL = readFileSync(new URL('./daten/import-plan.json', import.meta.url), 'utf8');
 const ZUTATEN = [
@@ -82,3 +82,33 @@ test('Prompt-Vorlage nennt Zeitraum und alle Mahlzeiten, keine Nährwerte', () =
   assert.match(p, /Keine Nährwerte/);
   assert.ok(p.endsWith('Montag: Haferbrei'));
 });
+
+test('Rezepte wählbar: nicht gespeicherte stehen als Zutaten im Plan, Einkaufsliste bleibt gleich', () => {
+  const datei = JSON.stringify({
+    format: 'elan-import', version: 1,
+    rezepte: [{ name: 'Testbrei', portionen: 2, zutaten: [{ name: 'Haferflocken', gramm: 100 }, { name: 'Apfel', gramm: 200 }] }],
+    plan: [
+      { datum: '2026-12-01', mahlzeit: 'fruehstueck', rezept: 'Testbrei', portionen: 1 },
+      { datum: '2026-12-03', mahlzeit: 'fruehstueck', rezept: 'Testbrei', portionen: 2 },
+      { datum: '2026-12-02', mahlzeit: 'mittag', zutat: 'Reis', gramm: 80 },
+    ],
+  });
+  const ergebnis = lesePlanImport(datei, { zutaten: ZUTATEN });
+  const mit = baueUebernahme(ergebnis, { neueId });
+  const ohne = baueUebernahme(ergebnis, { neueId, speichern: new Set() });
+  assert.equal(mit.rezepte.length, 1);
+  assert.equal(ohne.rezepte.length, 0);
+  assert.deepEqual(ohne.plan.filter((p) => p.datum === '2026-12-01').map((p) => `${p.name} ${p.gramm} (${p.gericht})`), ['Haferflocken 50 (Testbrei)', 'Apfel 100 (Testbrei)']);
+  // Einkaufsliste: 3 Portionen Brei = 150 g Hafer, 300 g Apfel, dazu 80 g Reis; gleich, ob das Rezept gespeichert wird oder nicht
+  const text = (liste) => liste.map((x) => `${x.name} ${Math.round(x.gramm)}`).sort().join(', ');
+  assert.equal(text(einkaufVorschau(mit, { zutaten: ZUTATEN })), 'Apfel 300, Haferflocken 150, Reis 80');
+  assert.equal(text(einkaufVorschau(ohne, { zutaten: ZUTATEN })), 'Apfel 300, Haferflocken 150, Reis 80');
+  assert.deepEqual(importZeitraum(ohne.plan), { von: '2026-12-01', bis: '2026-12-03' });
+  assert.equal(importZeitraum([]), null);
+});
+
+test('„Hab ich schon“ wird zu Häkchen der Einkaufsliste im Zeitraum', () => {
+  assert.deepEqual(vorratSaetze('2026-12-01..2026-12-03', new Set(['basis:reis'])),
+    [{ id: '2026-12-01..2026-12-03|basis:reis', zeitraum: '2026-12-01..2026-12-03', schluessel: 'basis:reis', erledigt: true }]);
+});
+

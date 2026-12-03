@@ -72,6 +72,12 @@ Leser: `js/logik/planimport.js` (`lesePlanImport`, `baueUebernahme`, `promptVorl
 
 Ein Rezept-Posten im Plan wird wie heute gespeichert: `rezeptId` und `gramm` = Portionen × Gramm je Portion (`rezeptAlsZutat`).
 
+### Vorschau und Übernahme (seit 03.12.2026, Léons Wunsch)
+
+- **Rezepte wählbar:** Jedes neue Rezept hat in der Vorschau einen Haken „In deine Rezepte übernehmen?“ (anfangs an). Ohne Haken wird es nicht gespeichert; seine Plan-Posten stehen dann als einzelne Zutaten im Plan, je Portion umgerechnet, mit `gericht` = Rezeptname (`baueUebernahme`, Option `speichern`). Die Einkaufsliste bleibt dieselbe.
+- **Einkaufsliste in der Vorschau:** dieselbe Rechnung wie die Seite Einkaufsliste (`einkaufVorschau`), für den Zeitraum erster bis letzter Plan-Tag (`importZeitraum`). Je Posten „hab ich schon“.
+- **Hab ich schon** wird beim Übernehmen als Häkchen der Einkaufsliste dieses Zeitraums gespeichert (`vorratSaetze`, gleiche Sätze wie beim Abhaken). „Übernehmen“ führt direkt zur Einkaufsliste; Rückgängig löscht Plan, Rezepte und diese Häkchen.
+
 ## Prompt-Vorlage (Entwurf für P2.2 und P5.3)
 
 ```text
