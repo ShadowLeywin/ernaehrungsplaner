@@ -9,6 +9,7 @@ import { APP_NAME } from '../logik/schema.js';
 import { euroText, listenPreis, preisId, preisText, pruefePreis, vergleicheMaerkte } from '../logik/preise.js';
 import { MAX_TAGE, freierZeitraum, monatUm, monatsName, verschiebeMonat, wocheUm, zeitraumSchluessel } from '../logik/zeitraum.js';
 import { kategorieName } from '../logik/zutat.js';
+import { bereinigeImmerDa, erledigtMitImmerDa } from '../logik/vorrat.js';
 import { teileText, tippGefuehl } from '../plattform.js';
 import { gehe, neuZeichnen } from '../router.js';
 import * as speicher from '../speicher.js';
@@ -46,9 +47,9 @@ export function zeitraumAusAdresse(teile, heute = isoDatum()) {
 export async function zeigeEinkauf(wurzel, teile) {
   const z = zeitraumAusAdresse(teile);
   const listenSchluessel = zeitraumSchluessel(z);
-  const [posten, rezepte, zutaten, gespeichert, angebote, maerkte, preise, gewaehlt] = await Promise.all([
+  const [posten, rezepte, zutaten, gespeichert, angebote, maerkte, preise, gewaehlt, immerDaRoh] = await Promise.all([
     speicher.planZwischen(z.von, z.bis), speicher.alleRezepte(), speicher.alleZutaten(), speicher.einkaufImZeitraum(listenSchluessel), speicher.alleAngebote(),
-    speicher.alleMaerkte(), speicher.allePreise(), speicher.einstellung('einkaufMarkt'),
+    speicher.alleMaerkte(), speicher.allePreise(), speicher.einstellung('einkaufMarkt'), speicher.einstellung('immerDa'),
   ]);
   maerkte.sort((a, b) => a.name.localeCompare(b.name, 'de'));
   // Preise gelten für einen gewählten Markt; ohne Wahl der erste der Liste
@@ -58,7 +59,9 @@ export async function zeigeEinkauf(wurzel, teile) {
   const guenstig = aktuelleJeZutat(angebote, isoDatum());
   const angebotHinweis = (schluessel) => (guenstig.has(schluessel) ? `Angebot ${angebotText(guenstig.get(schluessel)[0])}` : null);
   const liste = einkaufsliste(posten, new Map(rezepte.map((r) => [r.id, r])), new Map(zutaten.map((x) => [x.id, x])));
-  const erledigt = new Set(gespeichert.filter((s) => s.schluessel && s.erledigt).map((s) => s.schluessel));
+  // „Immer zu Hause“ (Salz, Öl …) gilt in jeder Liste als erledigt, ohne je Zeitraum gespeichert zu sein
+  const immerDa = new Set(bereinigeImmerDa(immerDaRoh));
+  const erledigt = erledigtMitImmerDa(gespeichert, immerDa);
   const eigene = gespeichert.filter((s) => s.eigen).sort((a, b) => String(a.erstellt).localeCompare(String(b.erstellt)));
   const tageMitPlan = new Set(posten.map((p) => p.datum)).size;
   const preisListe = markt ? listenPreis(liste, markt, preisDaten) : null;
@@ -75,6 +78,8 @@ export async function zeigeEinkauf(wurzel, teile) {
   const hake = async (schluessel, an) => {
     const id = `${listenSchluessel}|${schluessel}`;
     if (an) { erledigt.add(schluessel); await speicher.speichereEinkauf({ id, zeitraum: listenSchluessel, schluessel, erledigt: true }); }
+    // „Immer zu Hause“ für diesen Zeitraum wieder öffnen (z. B. Salz ist alle): ausdrücklich speichern, sonst gälte es wieder als da
+    else if (immerDa.has(schluessel)) { erledigt.delete(schluessel); await speicher.speichereEinkauf({ id, zeitraum: listenSchluessel, schluessel, erledigt: false }); }
     else { erledigt.delete(schluessel); await speicher.loescheEinkauf(id); }
   };
   const zeile = ({ id, name, klein, menge, an, beiWechsel, beiEntfernen, preis }) => el('li', { class: an ? 'haken erledigt' : 'haken' },
@@ -124,7 +129,7 @@ export async function zeigeEinkauf(wurzel, teile) {
   const mengeTextFuer = (p) => (p.stueck ? `${mengeText(p.gramm)}, etwa ${p.stueck} Stück` : mengeText(p.gramm));
   const kleinText = (p) => {
     const e = preisListe?.je.get(p.schluessel);
-    const teile = [markt ? mengeTextFuer(p) : null, p.marke];
+    const teile = [immerDa.has(p.schluessel) ? 'immer zu Hause' : null, markt ? mengeTextFuer(p) : null, p.marke];
     if (e && e.betrag !== null) teile.push(preisText(e, { kurz: true }));
     if (!e || e.quelle !== 'angebot') teile.push(angebotHinweis(p.schluessel));
     return teile.filter(Boolean).join(', ');
