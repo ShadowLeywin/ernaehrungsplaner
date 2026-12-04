@@ -10,6 +10,7 @@ import { euroText, listenPreis, preisId, preisText, pruefePreis, vergleicheMaerk
 import { MAX_TAGE, freierZeitraum, monatUm, monatsName, verschiebeMonat, wocheUm, zeitraumSchluessel } from '../logik/zeitraum.js';
 import { kategorieName } from '../logik/zutat.js';
 import { bereinigeImmerDa, erledigtMitImmerDa } from '../logik/vorrat.js';
+import { STANDARD, gaengeFuer, schiebe, sortiereNachGaengen } from '../logik/gaenge.js';
 import { teileText, tippGefuehl } from '../plattform.js';
 import { gehe, neuZeichnen } from '../router.js';
 import * as speicher from '../speicher.js';
@@ -47,9 +48,9 @@ export function zeitraumAusAdresse(teile, heute = isoDatum()) {
 export async function zeigeEinkauf(wurzel, teile) {
   const z = zeitraumAusAdresse(teile);
   const listenSchluessel = zeitraumSchluessel(z);
-  const [posten, rezepte, zutaten, gespeichert, angebote, maerkte, preise, gewaehlt, immerDaRoh] = await Promise.all([
+  const [posten, rezepte, zutaten, gespeichert, angebote, maerkte, preise, gewaehlt, immerDaRoh, gaengeRoh] = await Promise.all([
     speicher.planZwischen(z.von, z.bis), speicher.alleRezepte(), speicher.alleZutaten(), speicher.einkaufImZeitraum(listenSchluessel), speicher.alleAngebote(),
-    speicher.alleMaerkte(), speicher.allePreise(), speicher.einstellung('einkaufMarkt'), speicher.einstellung('immerDa'),
+    speicher.alleMaerkte(), speicher.allePreise(), speicher.einstellung('einkaufMarkt'), speicher.einstellung('immerDa'), speicher.einstellung('gaenge'),
   ]);
   maerkte.sort((a, b) => a.name.localeCompare(b.name, 'de'));
   // Preise gelten für einen gewählten Markt; ohne Wahl der erste der Liste
@@ -58,7 +59,9 @@ export async function zeigeEinkauf(wurzel, teile) {
   // Je Zutat das günstigste Angebot, das heute gilt
   const guenstig = aktuelleJeZutat(angebote, isoDatum());
   const angebotHinweis = (schluessel) => (guenstig.has(schluessel) ? `Angebot ${angebotText(guenstig.get(schluessel)[0])}` : null);
-  const liste = einkaufsliste(posten, new Map(rezepte.map((r) => [r.id, r])), new Map(zutaten.map((x) => [x.id, x])));
+  // Reihenfolge der Gänge im gewählten Markt (ohne Markt: die Standard-Reihenfolge), so wie man durch den Laden läuft
+  const gaenge = gaengeFuer(gaengeRoh, markt?.id ?? STANDARD);
+  const liste = sortiereNachGaengen(einkaufsliste(posten, new Map(rezepte.map((r) => [r.id, r])), new Map(zutaten.map((x) => [x.id, x]))), gaenge);
   // „Immer zu Hause“ (Salz, Öl …) gilt in jeder Liste als erledigt, ohne je Zeitraum gespeichert zu sein
   const immerDa = new Set(bereinigeImmerDa(immerDaRoh));
   const erledigt = erledigtMitImmerDa(gespeichert, immerDa);
@@ -82,13 +85,15 @@ export async function zeigeEinkauf(wurzel, teile) {
     else if (immerDa.has(schluessel)) { erledigt.delete(schluessel); await speicher.speichereEinkauf({ id, zeitraum: listenSchluessel, schluessel, erledigt: false }); }
     else { erledigt.delete(schluessel); await speicher.loescheEinkauf(id); }
   };
-  const zeile = ({ id, name, klein, menge, an, beiWechsel, beiEntfernen, preis }) => el('li', { class: an ? 'haken erledigt' : 'haken' },
+  // immer: Knopf „Immer“ (nur bei abgehakten Zutaten sichtbar), merkt die Zutat dauerhaft als „immer zu Hause“
+  const zeile = ({ id, name, klein, menge, an, beiWechsel, beiEntfernen, preis, immer = null }) => el('li', { class: an ? 'haken erledigt' : 'haken' },
     el('label', {},
       el('input', {
         type: 'checkbox', id, checked: an ? true : null,
         onchange: async (e) => {
           if (e.target.checked) tippGefuehl();
           e.target.closest('.haken').classList.toggle('erledigt', e.target.checked);
+          if (immer) immer.hidden = !e.target.checked;
           await beiWechsel(e.target.checked);
           zeigeStand();
         },
@@ -96,6 +101,7 @@ export async function zeigeEinkauf(wurzel, teile) {
       el('span', { class: 'zeile-name' }, name, klein ? el('small', {}, klein) : null)),
     menge ? el('span', { class: 'zeile-wert' }, menge) : null,
     preis ?? null,
+    immer,
     beiEntfernen ? el('button', { type: 'button', class: 'rund', 'aria-label': `${name} entfernen`, onclick: beiEntfernen }, icon('zu', 20)) : null);
 
   // Nach Kategorie gruppieren: so liegt zusammen, was im Markt zusammen steht
@@ -104,6 +110,43 @@ export async function zeigeEinkauf(wurzel, teile) {
     if (gruppen.at(-1)?.kategorie !== p.kategorie) gruppen.push({ kategorie: p.kategorie, posten: [] });
     gruppen.at(-1).posten.push(p);
   }
+
+  // „Immer“: Zutat als „immer zu Hause“ merken; gilt dann in jeder Einkaufsliste als erledigt
+  const immerKnopf = (p) => {
+    const knopf = el('button', {
+      type: 'button', class: 'chip immer-knopf', 'aria-label': `${p.name} immer zu Hause`,
+      onclick: async () => {
+        immerDa.add(p.schluessel);
+        await speicher.setzeEinstellung('immerDa', [...immerDa]);
+        hinweis(`${p.name} gilt jetzt in jeder Einkaufsliste als da. Ändern unter Mehr → Immer zu Hause.`);
+        neuZeichnen();
+      },
+    }, 'Immer');
+    knopf.hidden = !erledigt.has(p.schluessel);
+    return knopf;
+  };
+
+  // Gänge sortieren: Kategorien mit Pfeilen hoch und runter, gespeichert je Markt; die Liste ordnet sich beim Schließen neu
+  const oeffneGaenge = () => {
+    const schluessel = markt?.id ?? STANDARD;
+    let folge = [...gaenge];
+    const ul = el('ul', { class: 'zeilen gaenge-liste', id: 'gaenge-liste' });
+    const zeichneGaenge = () => ul.replaceChildren(...folge.map((id, i) => el('li', { class: 'zeile' },
+      el('span', { class: 'zeile-name' }, `${i + 1}. ${kategorieName(id)}`),
+      el('button', { type: 'button', class: 'rund', 'aria-label': `${kategorieName(id)} nach oben`, disabled: i === 0 ? true : null, onclick: () => setze(id, -1) }, icon('zurueck', 18)),
+      el('button', { type: 'button', class: 'rund', 'aria-label': `${kategorieName(id)} nach unten`, disabled: i === folge.length - 1 ? true : null, onclick: () => setze(id, 1) }, icon('vor', 18)))));
+    const setze = async (id, richtung) => {
+      folge = schiebe(folge, id, richtung);
+      zeichneGaenge();
+      await speicher.setzeEinstellung('gaenge', { ...(gaengeRoh ?? {}), [schluessel]: folge });
+    };
+    zeichneGaenge();
+    blatt({
+      titel: markt ? `Gänge bei ${markt.name}` : 'Gänge im Markt',
+      inhalt: el('div', { class: 'stapel' }, el('p', { class: 'klein' }, 'So, wie du durch den Markt läufst: oben, was zuerst kommt.'), ul),
+      beiSchliessen: neuZeichnen,
+    });
+  };
 
   const teilen = async () => {
     try {
@@ -260,6 +303,7 @@ export async function zeigeEinkauf(wurzel, teile) {
         // Mit Preis-Knopf rechts wäre die Zeile zu voll: die Menge rückt dann in die kleine Zeile unter den Namen
         menge: markt ? null : mengeTextFuer(p),
         beiWechsel: (an) => hake(p.schluessel, an),
+        immer: immerDa.has(p.schluessel) ? null : immerKnopf(p),
       }))),
     ]),
     eigene.length ? el('h2', {}, 'Eigene Posten') : null,
@@ -271,5 +315,6 @@ export async function zeigeEinkauf(wurzel, teile) {
     el('form', { class: 'zusatz', onsubmit: ergaenze }, neuerPosten, el('button', { type: 'submit', class: 'knopf leise' }, 'Dazu')),
     el('div', { class: 'knopfreihe' },
       el('a', { class: 'knopf leise', href: '#/maerkte' }, 'Märkte'),
+      liste.length ? el('button', { type: 'button', class: 'knopf leise', id: 'gaenge-oeffnen', onclick: oeffneGaenge }, 'Gänge sortieren') : null,
       gesamt ? el('button', { type: 'button', class: 'knopf leise', onclick: teilen }, 'Offene Posten teilen') : null));
 }

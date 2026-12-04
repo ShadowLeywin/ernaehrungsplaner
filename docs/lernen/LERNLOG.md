@@ -506,3 +506,11 @@ Ein Eintrag pro Runde, höchstens 8 Zeilen. Keine persönlichen Gesundheitsdaten
 - **Entscheidung:** „Immer zu Hause“ wird beim Anzeigen eingerechnet (`erledigtMitImmerDa`), nicht je Zeitraum gespeichert. So gilt es für jede Woche, jeden Monat und jeden freien Zeitraum. Wieder öffnen („Salz ist alle“) speichert `erledigt: false` nur für diesen Zeitraum. Verworfen: beim Import Häkchen für alle Vorräte anlegen (hätte nur für den Import-Zeitraum gegolten).
 - **Befehle:** `npm test` (271, neu `test/vorrat.test.js`) · `node tools/pruefe-app.cjs` (195).
 - **Fehler:** Test zählte den Knopf, bevor die Seite fertig gezeichnet war (0 statt 1): erst warten, dann zählen. „Haferflocke|n“ brach mitten im Wort, weil der Knopf Platz nahm: `hyphens: auto` mit `lang="de"` und kleinerer Knopf.
+
+## Session 17, Runde: Startliste, „Immer“ in der Liste, Gänge je Markt (04.12.2026)
+
+- **Was und warum:** Léon: „Alles umsetzten“ zu drei Vorschlägen. Startliste unter Mehr → Immer zu Hause (`startVorschlaege`, nur Namen aus der Basisliste), Knopf „Immer“ neben abgehakten Zutaten der Einkaufsliste, Gänge sortieren je Markt (`js/logik/gaenge.js`, Einstellung `gaenge`).
+- **Entscheidung:** Pfeile hoch/runter statt Ziehen: geht mit einem Finger, ohne Bibliothek und mit dem Screenreader. Verworfen: Drag-and-drop (auf Android-WebView fummelig). Pfeffer und Essig fehlen in der Basisliste und werden nicht erfunden.
+- **Befehle:** `npm test` (275, neu `test/gaenge.test.js`) · `BILDER=… node tools/pruefe-app.cjs` (196).
+- **Fehler:** Test erwartete Getreide nach einem Tipp vorn, Gemüse lag aber dazwischen: zweimal tippen. Im Bild stand „Apfel“ als Buchstabenturm: Menge und „Immer“ hatten `flex: none`, der Name bekam den ganzen Platzmangel. Lösung: Name mindestens 6rem, Menge darf umbrechen; neue Prüfung „schmalster Name ≥ 40 px bei 320 px“.
+- **Begriff:** Flex-Schrumpfen: Platzmangel trifft nur Elemente mit `flex-shrink` > 0.
