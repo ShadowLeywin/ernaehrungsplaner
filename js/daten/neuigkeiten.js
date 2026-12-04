@@ -4,6 +4,16 @@
 export const NEUIGKEITEN = [
   {
     version: '1.0.0',
+    datum: '2026-12-04',
+    titel: 'Einkaufsliste nach deinen Gängen',
+    punkte: [
+      'Einkaufsliste → „Gänge sortieren“: Bring die Bereiche in die Reihenfolge, in der du durch den Markt läufst. Mit gewähltem Markt gilt sie nur für diesen Markt, sonst für alle.',
+      'Hakst du in der Einkaufsliste eine Zutat ab, erscheint daneben „Immer“: ein Tipp, und sie gilt in jeder Liste als zu Hause.',
+      'Mehr → „Immer zu Hause“ schlägt Salz, Öl, Zucker, Mehl, Senf, Sojasauce, Zimt und Honig vor; „Alle hinzufügen“ merkt alle auf einmal.',
+    ],
+  },
+  {
+    version: '1.0.0',
     datum: '2026-12-03',
     titel: 'Plan-Import mit Einkaufsliste',
     punkte: [

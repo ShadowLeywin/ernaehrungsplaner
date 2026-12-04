@@ -2114,6 +2114,50 @@ async function planImportLauf(browser) {
   await seite.reload({ waitUntil: 'networkidle' });
   await seite.locator('.haken', { hasText: 'Reis' }).first().waitFor();
   const reisNachNeuladen = await seite.locator('.haken', { hasText: 'Reis' }).first().getAttribute('class');
+  // In der normalen Einkaufsliste: abhaken, „Immer“; Gänge sortieren (Getreide vor Obst)
+  await seite.locator('.haken', { hasText: 'Apfel' }).first().locator('input').check();
+  await seite.getByRole('button', { name: 'Apfel immer zu Hause' }).click();
+  await seite.locator('.hinweis', { hasText: 'gilt jetzt in jeder Einkaufsliste' }).waitFor();
+  await seite.locator('.haken', { hasText: 'Apfel' }).first().waitFor();
+  await seite.waitForTimeout(300);
+  const apfelText = (await seite.locator('.haken', { hasText: 'Apfel' }).first().innerText()).replace(/\s+/g, ' ');
+  // Bei 320 px: abgehakter Name mit „Immer“ bleibt lesbar (kein Buchstabenturm), kein seitliches Rollen
+  const offenId = await seite.locator('.haken:not(.erledigt) input').first().getAttribute('id');
+  if (offenId) await seite.locator(`[id="${offenId}"]`).check();
+  await seite.setViewportSize({ width: 320, height: 640 });
+  await seite.waitForTimeout(200);
+  const schmal = await seite.evaluate(() => ({
+    rollen: document.documentElement.scrollWidth > 320,
+    name: Math.min(...[...document.querySelectorAll('.haken .zeile-name')].map((n) => n.getBoundingClientRect().width)),
+  }));
+  await bild(seite, '54-einkauf-immer-320');
+  await seite.setViewportSize(devices['Galaxy S9+'].viewport);
+  if (offenId) await seite.locator(`[id="${offenId}"]`).uncheck();
+  const vorher = await seite.locator('h2').allInnerTexts();
+  await seite.locator('#gaenge-oeffnen').click();
+  // Standard: Obst, Gemüse, Getreide …: zweimal nach oben, dann steht Getreide vorn
+  await seite.getByRole('button', { name: 'Getreide und Brot nach oben' }).click();
+  await seite.getByRole('button', { name: 'Getreide und Brot nach oben' }).click();
+  await seite.locator('#gaenge-liste li').first().filter({ hasText: 'Getreide' }).waitFor({ timeout: 5000 });
+  await bild(seite, '54b-gaenge', false);
+  await seite.keyboard.press('Escape');
+  await seite.locator('dialog').waitFor({ state: 'detached' });
+  await seite.waitForFunction(() => [...document.querySelectorAll('h2')].map((h) => h.textContent).join('|').indexOf('Getreide') < [...document.querySelectorAll('h2')].map((h) => h.textContent).join('|').indexOf('Obst'));
+  const nachher = await seite.locator('h2').allInnerTexts();
+  // Startliste unter Mehr
+  await seite.goto(`${URL_APP}#/mehr/immerda`);
+  await seite.locator('#immerda-vorschlaege').waitFor();
+  const vorschlaege = await seite.locator('#immerda-vorschlaege .chip').allInnerTexts();
+  await bild(seite, '54c-immerda-start');
+  await seite.locator('#immerda-alle').click();
+  await seite.locator('#immerda-vorschlaege').waitFor({ state: 'detached' });
+  const gemerkt = await seite.getByRole('button', { name: / entfernen$/ }).count();
+  pruefe('Einkaufsliste: „Immer“ direkt in der Liste, Gänge je Markt sortierbar; Startliste „Immer zu Hause“',
+    /immer zu Hause/.test(apfelText) && vorher.indexOf('Obst') < vorher.indexOf('Getreide und Brot') && nachher.indexOf('Getreide und Brot') < nachher.indexOf('Obst')
+      && vorschlaege.includes('+ Salz') && vorschlaege.includes('+ Olivenöl') && gemerkt >= vorschlaege.length + 3
+      && !schmal.rollen && schmal.name >= 40,
+    `Apfel „${apfelText}“; 320 px: rollt ${schmal.rollen}, schmalster Name ${Math.round(schmal.name)} px; Gänge vorher ${vorher.join(', ')} → nachher ${nachher.join(', ')}; Vorschläge ${vorschlaege.join(' ')}; danach ${gemerkt} gemerkt`);
+
   pruefe('Immer zu Hause: vorbelegt, „Immer“ merkt, Teilen ohne Vorhandenes, in jeder Liste erledigt, je Zeitraum wieder zu öffnen; Import-Knopf oben auf Plan',
     obenImport === 1 && reisHaken && /immer zu Hause/.test(reisZeile) && !/Reis|Haferflocken/.test(geteilt) && /Apfel/.test(geteilt)
       && /erledigt/.test(haferKlasse) && /immer zu Hause/.test(haferText) && !/erledigt/.test(reisNachNeuladen),

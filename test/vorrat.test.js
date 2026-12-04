@@ -17,3 +17,10 @@ test('Erledigt = abgehakt plus immer zu Hause, außer im Zeitraum wieder geöffn
   assert.deepEqual([...erledigtMitImmerDa(gespeichert, ['salz', 'oel'])].sort(), ['oel', 'reis']);
   assert.deepEqual([...erledigtMitImmerDa([], new Set(['oel']))], ['oel']);
 });
+
+test('Startliste: nur ganze Namen aus der Basisliste, ohne schon Vorhandenes', async () => {
+  const { startVorschlaege } = await import('../js/logik/vorrat.js');
+  const zutaten = [{ id: 'a', name: 'Salz' }, { id: 'b', name: 'Salzstangen' }, { id: 'c', name: 'Olivenöl' }, { id: 'd', name: 'Apfel' }];
+  assert.deepEqual(startVorschlaege(zutaten).map((z) => z.name), ['Salz', 'Olivenöl']);
+  assert.deepEqual(startVorschlaege(zutaten, ['a']).map((z) => z.name), ['Olivenöl']);
+});

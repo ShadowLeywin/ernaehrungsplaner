@@ -18,7 +18,7 @@ import { HC_ARTEN } from '../logik/healthconnect.js';
 import { koerperZielBereich } from './health.js';
 import { ladeMitKetten } from './unterwegs.js';
 import { restaurants } from '../logik/unterwegs.js';
-import { bereinigeImmerDa } from '../logik/vorrat.js';
+import { bereinigeImmerDa, startVorschlaege } from '../logik/vorrat.js';
 import { normalisiere } from '../logik/suche.js';
 import { neuZeichnen } from '../router.js';
 import * as speicher from '../speicher.js';
@@ -121,6 +121,8 @@ async function immerDaBereich() {
   const nachId = new Map(zutaten.map((z) => [z.id, z]));
   const nachName = new Map(zutaten.map((z) => [normalisiere(z.name), z]));
   const liste = bereinigeImmerDa(roh).filter((id) => nachId.has(id)).sort((a, b) => nachId.get(a).name.localeCompare(nachId.get(b).name, 'de'));
+  const vorschlaege = startVorschlaege(zutaten, liste);
+  const merke = async (ids) => { await speicher.setzeEinstellung('immerDa', bereinigeImmerDa([...liste, ...ids])); tippGefuehl(); neuZeichnen(); };
   const fehler = el('p', { class: 'fehlertext', role: 'alert' });
   const feld = el('input', { id: 'f-immerda', list: 'immerda-zutaten', autocomplete: 'off', placeholder: 'Zutat, z. B. Salz', 'aria-label': 'Zutat hinzufügen', oninput: () => { fehler.textContent = ''; } });
   const dazu = async (e) => {
@@ -139,6 +141,12 @@ async function immerDaBereich() {
           onclick: async () => { await speicher.setzeEinstellung('immerDa', liste.filter((x) => x !== id)); neuZeichnen(); },
         }, icon('zu', 18)))) : el('div', { class: 'ezeile' }, el('span', { class: 'ezeile-text klein' }, 'Noch nichts. Typisch: Salz, Pfeffer, Öl, Essig, Gewürze.'))),
     el('form', { class: 'zusatz', onsubmit: dazu }, feld, el('button', { type: 'submit', class: 'knopf leise' }, 'Dazu')),
+    // Startliste: nur, was es in der Basisliste gibt; Pfeffer, Essig und Gewürze legst du als eigene Zutat an
+    vorschlaege.length ? gruppe({ titel: 'Vorschläge', fuss: 'Pfeffer, Essig und die meisten Gewürze fehlen in der Basisliste. Leg sie unter „Zutaten“ an, dann findest du sie oben im Feld.' },
+      el('div', { class: 'ezeile' }, el('div', { class: 'chips', id: 'immerda-vorschlaege' },
+        vorschlaege.map((z) => el('button', { type: 'button', class: 'chip', onclick: () => merke([z.id]) }, `+ ${z.name}`)))),
+      el('button', { type: 'button', class: 'ezeile ezeile-knopf', id: 'immerda-alle', onclick: () => merke(vorschlaege.map((z) => z.id)) },
+        el('span', { class: 'ezeile-text' }, `Alle ${vorschlaege.length} hinzufügen`), icon('plus', 18))) : null,
     el('datalist', { id: 'immerda-zutaten' }, zutaten.filter((z) => !liste.includes(z.id)).map((z) => el('option', { value: z.name }))),
     fehler,
   ];

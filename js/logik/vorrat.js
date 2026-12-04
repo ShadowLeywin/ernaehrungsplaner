@@ -17,3 +17,16 @@ export function erledigtMitImmerDa(gespeichert, immerDa) {
   for (const s of immerDa) if (!aus.has(s)) an.add(s);
   return an;
 }
+
+/** Namen für die Startliste „Immer zu Hause“: nur Zutaten, die es in der Basisliste wirklich gibt (Stand 04.12.2026) */
+export const START_NAMEN = ['Salz', 'Olivenöl', 'Rapsöl', 'Zucker', 'Weizenmehl Type 405', 'Senf', 'Sojasauce', 'Zimt', 'Honig'];
+
+/**
+ * Vorschläge für die Startliste: Zutaten mit genau diesen Namen (ohne Groß- und Kleinschreibung), die noch nicht
+ * in „Immer zu Hause“ stehen. Nur ganze Namen, damit „Salz“ nicht „Salzstangen“ trifft.
+ */
+export function startVorschlaege(zutaten, vorhanden = []) {
+  const schon = new Set(vorhanden);
+  const nachName = new Map(zutaten.map((z) => [z.name.toLocaleLowerCase('de'), z]));
+  return START_NAMEN.map((n) => nachName.get(n.toLocaleLowerCase('de'))).filter((z) => z && !schon.has(z.id));
+}
