@@ -60,6 +60,8 @@ async function zeichne() {
   const rollen = gleicheSeite ? window.scrollY : 0;
   wurzel.replaceChildren(seite);
   wurzel.dataset.adresse = location.hash;
+  // Für Zuhörer, die an der alten Seite hingen (z. B. Wasser): jetzt aufräumen
+  document.dispatchEvent(new Event('elan:gezeichnet'));
   window.scrollTo(0, rollen);
 }
 

@@ -2,6 +2,7 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
 import {
+  wendeWasserAn,
   ARTEN, STANDARD_GESUNDHEIT, STANDARD_WASSER_MENGEN, bereinigeWasserMengen, pruefeWasserMengen, sichtbareMasse, standUndAenderung, bereinigeMasseAuswahl, WAEHLBARE_MASSE, bereinigeGesundheit, gewichtsTrend, trendRichtung, gleitenderSchnitt, letzterWert, linienPunkte, messungId,
   pruefeGesundheit, pruefeMesswert, tagesSumme, tagesWert, verlauf,
 } from '../js/logik/gesundheit.js';
@@ -144,4 +145,14 @@ test('Maß-Auswahl: Standard alle, nur bekannte, Kacheln folgen der Auswahl', ()
   assert.deepEqual(bereinigeMasseAuswahl(null), WAEHLBARE_MASSE);
   assert.deepEqual(bereinigeMasseAuswahl(['mass:wade-links', 'mass:hals', 'quatsch']), ['mass:hals', 'mass:wade-links']);
   assert.deepEqual(sichtbareMasse([], ['mass:taille']).map((a) => a.id), ['mass:taille']);
+});
+
+test('wendeWasserAn: hinzufügen einmal, entfernen nach Kennung, Unbekanntes ändert nichts', () => {
+  const a = { id: 'a', wert: 250 };
+  const b = { id: 'b', wert: 500 };
+  assert.deepEqual(wendeWasserAn([a], { neu: b }), [a, b]);
+  assert.deepEqual(wendeWasserAn([a, b], { neu: b }), [a, b]);
+  assert.deepEqual(wendeWasserAn([a, b], { weg: 'a' }), [b]);
+  assert.deepEqual(wendeWasserAn([a], { weg: 'x' }), [a]);
+  assert.deepEqual(wendeWasserAn([a], {}), [a]);
 });

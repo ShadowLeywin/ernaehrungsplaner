@@ -244,11 +244,18 @@ async function hauptlauf(browser) {
   await seite.goto(`${URL_APP}#/mehr/backup`);
   await seite.locator('#f-backup-datei').setInputFiles(datei);
   const rueckfrage = await seite.locator('dialog p').innerText();
-  await seite.getByRole('button', { name: 'Alles ersetzen' }).click();
+  // Sicherheitsnetz: vor dem Ersetzen landen die jetzigen Daten (3 Einträge) als eigene Datei
+  const [sicherung] = await Promise.all([seite.waitForEvent('download'), seite.getByRole('button', { name: 'Sichern und ersetzen' }).click()]);
+  const sicherungsDatei = path.join(os.tmpdir(), `elan-test-vor-${Date.now()}.json`);
+  await sicherung.saveAs(sicherungsDatei);
+  const sicherungInhalt = JSON.parse(fs.readFileSync(sicherungsDatei, 'utf8'));
+  fs.rmSync(sicherungsDatei);
   await seite.locator('.hinweis', { hasText: 'Backup eingespielt' }).waitFor();
   await seite.goto(`${URL_APP}#/heute`);
   await seite.locator('.eintrag').first().waitFor();
-  pruefe('Backup einspielen stellt den Stand wieder her', (await seite.locator('.eintrag').count()) === 4, `Rückfrage: „${rueckfrage}“ → ${await seite.locator('.eintrag').count()} Einträge`);
+  pruefe('Backup einspielen stellt den Stand wieder her; vorher Sicherung der jetzigen Daten; Rückfrage nennt Märkte und Preise',
+    (await seite.locator('.eintrag').count()) === 4 && /vor-einspielen/.test(sicherung.suggestedFilename()) && sicherungInhalt.daten.eintraege.length === 3 && /Märkte: 0/.test(rueckfrage) && /gemerkte Preise/.test(rueckfrage),
+    `Rückfrage: „${rueckfrage}“ → ${await seite.locator('.eintrag').count()} Einträge; Sicherung ${sicherung.suggestedFilename()} mit ${sicherungInhalt.daten.eintraege.length} Einträgen`);
 
   fs.writeFileSync(datei, '{"app":"fremd","schemaVersion":1,"daten":{}}');
   await seite.goto(`${URL_APP}#/mehr/backup`);
@@ -624,7 +631,8 @@ async function wochenLauf(browser) {
   await seite.getByRole('button', { name: 'Offene Posten teilen' }).click();
   await seite.locator('.hinweis', { hasText: 'Liste kopiert' }).waitFor();
   const kopie = await seite.evaluate(() => navigator.clipboard.readText());
-  pruefe('Offene Posten als Text', kopie.startsWith('Einkauf ') && kopie.includes('- Spülmittel') && kopie.split('\n').length === 3, kopie.replace(/\n/g, ' / '));
+  // Mit Überschrift je Gang (seit 06.12.2026): nur offene Posten, Erledigtes ohne leere Überschrift
+  pruefe('Offene Posten als Text, mit Überschrift je Gang', kopie.startsWith('Einkauf ') && kopie.includes('Hülsenfrüchte:\n- Testbohnen') && kopie.includes('Eigene Posten:\n- Spülmittel') && kopie.split('\n').filter((z) => z.startsWith('- ')).length === 2, kopie.replace(/\n/g, ' / '));
 
   // Zeitraum wählen: Monat summiert alle geplanten Tage des Monats, frei mit zwei Tagen, zu lang wird abgelehnt
   const wochenAdresse = await seite.evaluate(() => location.hash);
@@ -1850,7 +1858,7 @@ async function migrationsLauf(browser) {
   await seite.goto(`${URL_APP}#/mehr/backup`);
   await seite.locator('#f-backup-datei').setInputFiles(path.resolve(__dirname, '..', 'test', 'daten', 'backup-v1.json'));
   const frage = await seite.locator('dialog p').innerText();
-  await seite.getByRole('button', { name: 'Alles ersetzen' }).click();
+  await Promise.all([seite.waitForEvent('download'), seite.getByRole('button', { name: 'Sichern und ersetzen' }).click()]);
   await seite.locator('.hinweis', { hasText: 'Backup eingespielt' }).waitFor();
   await seite.goto(`${URL_APP}#/heute/2026-11-01`);
   await seite.locator('.eintrag').waitFor();
@@ -2442,6 +2450,170 @@ async function tagestypLauf(browser) {
   await kontext.close();
 }
 
+// Runde „Nichts geht verloren“: Rückkehr in die App, Tagwechsel, zwei Änderungen gleichzeitig
+async function rueckkehrLauf(browser) {
+  const { kontext, seite, fehler } = await neueSeite(browser);
+  const zurueck = () => seite.evaluate(() => document.dispatchEvent(new Event('visibilitychange')));
+  await seite.goto(`${URL_APP}#/heute`, { waitUntil: 'networkidle' });
+  await seite.locator('.slot').first().waitFor();
+  const heute = await seite.evaluate(() => document.documentElement.dataset.heuteAm);
+  // App über Nacht offen: „Heute“ war gestern gezeichnet → springt beim Zurückkehren auf den neuen Tag
+  await seite.evaluate(() => { document.documentElement.dataset.heuteAm = '2000-01-01'; });
+  await zurueck();
+  await seite.waitForFunction((h) => document.documentElement.dataset.heuteAm === h, heute, { timeout: 5000 });
+  // Gleiches mit offenem Blatt: nichts zerstören, nur ein Hinweis
+  await seite.getByRole('button', { name: 'Essen erfassen' }).click();
+  await seite.locator('dialog[open]').waitFor();
+  await seite.evaluate(() => { document.documentElement.dataset.heuteAm = '2000-01-01'; });
+  await zurueck();
+  await seite.locator('.hinweis', { hasText: 'Aktualisieren' }).waitFor({ timeout: 5000 });
+  const blattNochOffen = await seite.locator('dialog[open]').count();
+  await seite.keyboard.press('Escape');
+  // Halbes Rezept, kurz in eine andere App und zurück: Getipptes bleibt
+  await seite.goto(`${URL_APP}#/rezepte/neu`);
+  await seite.locator('#f-name').fill('Halbes Rezept');
+  await seite.evaluate(() => { document.documentElement.dataset.heuteAm = '2000-01-01'; });
+  await zurueck();
+  await seite.waitForTimeout(500);
+  const rezeptName = await seite.locator('#f-name').inputValue();
+  // Zwei Häkchen gleichzeitig am selben Tag: beide bleiben (vorher überschrieb das zweite das erste)
+  const genommen = await seite.evaluate(async () => {
+    const s = await import('./js/speicher.js');
+    const tag = '2030-01-01';
+    await Promise.all(['a', 'b', 'c'].map((id) => s.setzeSupplementGenommen(tag, id, true)));
+    const ergebnis = ((await s.holeTag(tag))?.supplements ?? []).sort().join(',');
+    await Promise.all(['a', 'b', 'c'].map((id) => s.setzeSupplementGenommen(tag, id, false)));
+    return { ergebnis, danach: (await s.holeTag(tag)) ?? null };
+  });
+  pruefe('Nichts geht verloren: Heute springt nach Mitternacht, offenes Blatt bleibt (Hinweis), Rezept-Entwurf bleibt, gleichzeitige Häkchen',
+    blattNochOffen === 1 && rezeptName === 'Halbes Rezept' && genommen.ergebnis === 'a,b,c' && genommen.danach === null,
+    `Tag ${heute}; Blatt offen ${blattNochOffen}; Rezeptname „${rezeptName}“; Häkchen ${genommen.ergebnis}, danach ${JSON.stringify(genommen.danach)}`);
+  pruefe('Rückkehr-Lauf ohne Konsolenfehler', fehler.length === 0, fehler.slice(0, 3).join(' | ') || '0 Fehler');
+  await kontext.close();
+}
+
+// Runde „Wasser und Werte“: Wasser an Ort und Stelle, Rückgängig nach anderem Tipp, Maße korrigieren und löschen
+async function werteLauf(browser) {
+  const { kontext, seite, fehler } = await neueSeite(browser);
+  await seite.goto(`${URL_APP}#/heute`, { waitUntil: 'networkidle' });
+  await seite.locator('#wasser-stand').waitFor();
+  await seite.locator('#f-supplement-name').fill('Halb getippt');
+  await seite.getByRole('button', { name: '+ 500 ml' }).click();
+  await seite.locator('#wasser-stand', { hasText: '500 von' }).waitFor();
+  const supplementName = await seite.locator('#f-supplement-name').inputValue();
+  const kachelNachKnopf = await seite.locator('.kachel.makro-wasser .kachel-wert').innerText();
+  // Ring (+ erste Menge), dann ein Wasser-Knopf, dann „Rückgängig“ des Rings: es fehlt genau der Ring-Schluck
+  const ringMenge = Number((await seite.locator('.kachel.makro-wasser .kachel-plus').innerText()).replace(/\D/g, ''));
+  await seite.locator('.kachel.makro-wasser').click();
+  await seite.locator('.hinweis', { hasText: 'ml Wasser' }).waitFor();
+  await seite.getByRole('button', { name: '+ 500 ml' }).click();
+  await seite.locator('#wasser-stand', { hasText: `${(1000 + ringMenge).toLocaleString('de-DE')} von` }).waitFor();
+  await seite.locator('.hinweis').getByRole('button', { name: 'Rückgängig' }).click();
+  await seite.locator('#wasser-stand', { hasText: '1.000 von' }).waitFor({ timeout: 5000 });
+  const kachelNachRueck = await seite.locator('.kachel.makro-wasser .kachel-wert').innerText();
+  // Eingabefehler in den Tageswerten zeichnet die Karte neu: die Wasser-Zeile behält ihren Stand,
+  // und „Letzten Schluck zurücknehmen“ trifft den richtigen
+  await seite.locator('#f-schlaf').fill('25');
+  await seite.getByRole('button', { name: 'Tageswerte speichern' }).click();
+  await seite.locator('.tageswerte [aria-invalid="true"]').waitFor();
+  const nachFehler = await seite.locator('#wasser-stand').innerText();
+  await seite.getByRole('button', { name: 'Letzten Schluck zurücknehmen' }).click();
+  await seite.locator('#wasser-stand', { hasText: '500 von' }).waitFor({ timeout: 5000 });
+  const ringNachZurueck = await seite.locator('.kachel.makro-wasser .kachel-wert').innerText();
+  pruefe('Wasser ändert sich an Ort und Stelle (Getipptes bleibt), Rückgängig rechnet mit der aktuellen Liste',
+    supplementName === 'Halb getippt' && kachelNachKnopf === '500 ml' && kachelNachRueck === '1.000 ml' && /^1\.000 von/.test(nachFehler) && ringNachZurueck === '500 ml',
+    `Supplement-Feld „${supplementName}“; Ring nach Knopf ${kachelNachKnopf}; nach Ring, Knopf, Rückgängig: Ring ${kachelNachRueck}; nach Eingabefehler Zeile „${nachFehler}“, nach Zurücknehmen Ring ${ringNachZurueck}`);
+
+  // Körpermaß: früheren Wert korrigieren, heutigen löschen
+  const vorZehn = await seite.evaluate(async () => {
+    const d = new Date(); d.setDate(d.getDate() - 10);
+    const iso = `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`;
+    const s = await import('./js/speicher.js');
+    await s.speichereMessung({ art: 'mass:taille', datum: iso, wert: 90 });
+    return iso;
+  });
+  await seite.goto(`${URL_APP}#/fortschritt`);
+  await seite.locator('#mass-taille').click();
+  await seite.locator('#f-mass-wert').fill('84,5');
+  await seite.locator('dialog').getByRole('button', { name: 'Speichern' }).click();
+  await seite.locator('.hinweis', { hasText: 'Taille: 84,5 cm gespeichert' }).waitFor();
+  await seite.locator('dialog').waitFor({ state: 'detached' });
+  await seite.locator('#mass-taille').click();
+  await seite.locator('dialog').getByRole('button', { name: /90 cm ändern$/ }).click();
+  // Das alte Blatt gleitet noch hinaus: warten, bis nur das neue übrig ist
+  await seite.waitForFunction(() => document.querySelectorAll('dialog').length === 1 && document.querySelector('dialog #f-mass-wert'));
+  const feldAlt = await seite.locator('#f-mass-wert').inputValue();
+  const fokus = await seite.evaluate(() => document.activeElement?.id);
+  await seite.waitForTimeout(400); // Einblenden abwarten, sonst wirkt das Blatt im Bild durchsichtig
+  await bild(seite, '60-mass-korrigieren', false);
+  await seite.locator('#f-mass-wert').fill('91');
+  await seite.locator('dialog').getByRole('button', { name: 'Speichern' }).click();
+  await seite.locator('.hinweis', { hasText: 'Taille: 91 cm gespeichert' }).waitFor();
+  await seite.locator('dialog').waitFor({ state: 'detached' });
+  await seite.locator('#mass-taille').click();
+  await seite.locator('#f-mass-wert').fill('');
+  await seite.locator('dialog').getByRole('button', { name: 'Speichern' }).click();
+  await seite.locator('.hinweis', { hasText: 'gelöscht' }).waitFor();
+  await seite.locator('dialog').waitFor({ state: 'detached' });
+  const taille = await seite.evaluate(async () => {
+    const s = await import('./js/speicher.js');
+    return (await s.messungenZwischen('2000-01-01', '2100-01-01')).filter((m) => m.art === 'mass:taille').map((m) => `${m.datum}=${m.wert}`).sort();
+  });
+  pruefe('Körpermaß: früheren Wert antippen und korrigieren, leeres Feld löscht; Fokus sofort im Wertfeld',
+    feldAlt === '90' && fokus === 'f-mass-wert' && taille.length === 1 && taille[0] === `${vorZehn}=91`,
+    `Feld beim alten Tag „${feldAlt}“, Fokus ${fokus}; gespeichert ${taille.join(', ')}`);
+  pruefe('Werte-Lauf ohne Konsolenfehler', fehler.length === 0, fehler.slice(0, 3).join(' | ') || '0 Fehler');
+  await kontext.close();
+}
+
+// Runde „Abhaken“: Supplements alle auf einmal, geplantes Gericht in der Mahlzeit als gegessen
+async function abhakenLauf(browser) {
+  const { kontext, seite, fehler } = await neueSeite(browser);
+  await seite.goto(`${URL_APP}#/heute`, { waitUntil: 'networkidle' });
+  await seite.evaluate(async () => {
+    const s = await import('./js/speicher.js');
+    const d = new Date();
+    const heute = `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`;
+    for (const name of ['Testvitamin', 'Testmagnesium', 'Testzink']) await s.speichereSupplement({ name, dosis: '' });
+    const je100 = { kcal: 100, protein: 5, kh: 10, fett: 2 };
+    await s.speicherePlan({ datum: heute, slot: 'mittag', zutatId: 'basis:reis', name: 'Reis', gramm: 100, je100, gericht: 'Testchili', erstellt: '2026-01-01T00:00:01Z' });
+    await s.speicherePlan({ datum: heute, slot: 'mittag', zutatId: 'basis:kidneybohnen', name: 'Bohnen', gramm: 200, je100, gericht: 'Testchili', erstellt: '2026-01-01T00:00:02Z' });
+    await s.speicherePlan({ datum: heute, slot: 'mittag', zutatId: 'basis:apfel', name: 'Apfel', gramm: 150, je100, erstellt: '2026-01-01T00:00:03Z' });
+  });
+  await seite.reload({ waitUntil: 'networkidle' });
+  await seite.locator('#slot-mittag .geplant-zeile').first().waitFor();
+  // Supplements
+  await seite.locator('#f-supplement-name').fill('Noch nicht fertig');
+  await seite.getByRole('button', { name: 'Alle genommen' }).click();
+  await seite.locator('#supplement-stand', { hasText: '3 von 3' }).waitFor();
+  const knopfWeg = await seite.getByRole('button', { name: 'Alle genommen' }).isHidden();
+  const getippt = await seite.locator('#f-supplement-name').inputValue();
+  await seite.locator('.hinweis').getByRole('button', { name: 'Rückgängig' }).click();
+  await seite.locator('#supplement-stand', { hasText: '0 von 3' }).waitFor();
+  pruefe('Supplements: „Alle genommen“ hakt alles ab, an Ort und Stelle, mit Rückgängig',
+    knopfWeg && getippt === 'Noch nicht fertig', `Knopf danach versteckt ${knopfWeg}; Feld „${getippt}“; nach Rückgängig ${await seite.locator('#supplement-stand').innerText()}`);
+  // Geplantes Gericht
+  const zeilenVorher = await seite.locator('#slot-mittag .geplant-zeile').allInnerTexts();
+  await seite.setViewportSize({ width: 320, height: 640 });
+  await seite.locator('#slot-mittag').scrollIntoViewIfNeeded();
+  await bild(seite, '61-geplant-in-mahlzeit', false);
+  const rollt = await seite.evaluate(() => document.documentElement.scrollWidth > 320);
+  await seite.setViewportSize(devices['Galaxy S9+'].viewport);
+  await seite.getByRole('button', { name: 'Testchili gegessen' }).click();
+  await seite.locator('.hinweis', { hasText: 'Testchili eingetragen' }).waitFor();
+  await seite.locator('#slot-mittag .eintrag').nth(1).waitFor();
+  const nachher = { eintraege: await seite.locator('#slot-mittag .eintrag').count(), geplant: await seite.locator('#slot-mittag .geplant-zeile').count() };
+  await seite.locator('.hinweis').getByRole('button', { name: 'Rückgängig' }).click();
+  await seite.locator('#slot-mittag .eintrag').first().waitFor({ state: 'detached' });
+  const zurueck = { eintraege: await seite.locator('#slot-mittag .eintrag').count(), geplant: await seite.locator('#slot-mittag .geplant-zeile').count() };
+  pruefe('Geplantes Gericht in der Mahlzeit: eine Zeile je Gericht, „Gegessen“ trägt alle Zutaten ein, Rückgängig stellt den Plan wieder her; 320 px',
+    zeilenVorher.length === 2 && /Testchili/.test(zeilenVorher[0]) && /300 kcal, 2 Zutaten/.test(zeilenVorher[0])
+      && nachher.eintraege === 2 && nachher.geplant === 1 && zurueck.eintraege === 0 && zurueck.geplant === 2 && !rollt,
+    `vorher ${zeilenVorher.map((z) => z.replace(/\s+/g, ' ')).join(' | ')}; nach „Gegessen“ ${JSON.stringify(nachher)}; nach Rückgängig ${JSON.stringify(zurueck)}; rollt ${rollt}`);
+  pruefe('Abhaken-Lauf ohne Konsolenfehler', fehler.length === 0, fehler.slice(0, 3).join(' | ') || '0 Fehler');
+  await kontext.close();
+}
+
 (async () => {
   if (BILDER) fs.mkdirSync(BILDER, { recursive: true });
   ({ SCHEMA_VERSION } = await import('../js/logik/schema.js'));
@@ -2469,6 +2641,9 @@ async function tagestypLauf(browser) {
     await prospektLauf(browser);
     await teilenLauf(browser);
     await zutatenLauf(browser);
+    await rueckkehrLauf(browser);
+    await werteLauf(browser);
+    await abhakenLauf(browser);
     await offlineLauf(browser);
     await dunkelLauf(browser);
   } catch (fehler) {

@@ -514,3 +514,41 @@ Ein Eintrag pro Runde, höchstens 8 Zeilen. Keine persönlichen Gesundheitsdaten
 - **Befehle:** `npm test` (275, neu `test/gaenge.test.js`) · `BILDER=… node tools/pruefe-app.cjs` (196).
 - **Fehler:** Test erwartete Getreide nach einem Tipp vorn, Gemüse lag aber dazwischen: zweimal tippen. Im Bild stand „Apfel“ als Buchstabenturm: Menge und „Immer“ hatten `flex: none`, der Name bekam den ganzen Platzmangel. Lösung: Name mindestens 6rem, Menge darf umbrechen; neue Prüfung „schmalster Name ≥ 40 px bei 320 px“.
 - **Begriff:** Flex-Schrumpfen: Platzmangel trifft nur Elemente mit `flex-shrink` > 0.
+
+## Session 18, Runde 1: Nichts geht verloren (06.12.2026)
+
+- **Was und warum:** Léon: „Baue nach deinen Ideen weiter, auch mit Subagenten zum Debattieren.“ Zwei Agenten sammelten Ideen (Alltag, Qualität), ein dritter prüfte jede Behauptung im Code und strich (B9 Service Worker, A9 Plan-Treue). Ergebnis: 4 Runden, Fehler vor Funktionen.
+- **Gebaut:** `nachRueckkehr` in `js/logik/navigation.js` (neu zeichnen nur Heute/Fortschritt, bei offenem Blatt oder Tippen nur Hinweis; Tagwechsel über `data-heute-am`); `db.aendere` liest und schreibt in einer Transaktion, `aendereTag` nutzt es.
+- **Entscheidung:** Transaktion statt Sperre in JavaScript: hält auch, wenn Abgleich und Tippen gleichzeitig schreiben. Verworfen: Warteschlange je Datum (nur im selben Tab sicher, mehr Code).
+- **Befehle:** `npm test` (278) · `node tools/pruefe-app.cjs` (198, neu `rueckkehrLauf`).
+- **Fehler:** Der alte Teilen-Test zählte genau 3 Zeilen; mit Überschriften sind es mehr. Test prüft jetzt Inhalt statt Zeilenzahl.
+- **Begriff:** IndexedDB-Autocommit: Eine Transaktion endet, sobald kein Auftrag mehr offen ist; ein `await` auf etwas anderes beendet sie.
+
+## Session 18, Runde 2: Wasser und Werte (06.12.2026)
+
+- **Gebaut:** Wasser meldet jede Änderung als Ereignis `elan:wasser` mit der ganzen Liste des Tages (`meldeWasser`, `hoereWasser` in `js/ansichten/health.js`); Ring auf Heute und Wasser-Zeile hören zu, kein Neuzeichnen mehr. Maß-Blatt: frühere Werte antippbar, leeres Feld löscht (mit Rückgängig), `autofocus` statt verzögertem `focus()`.
+- **Entscheidung:** Ereignis mit ganzer Liste statt geteiltem Array: Rückgängig filtert nach Kennung, nie `splice(indexOf(…))` (bei −1 löscht das den letzten Eintrag). Verworfen: weiter neu zeichnen und Entwürfe für jedes Feld (mehr Zustand, gleicher Effekt).
+- **Befehle:** `npm test` (278) · `node tools/pruefe-app.cjs` (201, neu `werteLauf`).
+- **Fehler:** Beim Wechsel auf einen alten Tag gab es kurz zwei Blätter mit `#f-mass-wert` (das alte gleitet hinaus); Test wartet, bis eines übrig ist.
+
+## Session 18, Runde 3: Backup mit Sicherheitsnetz (06.12.2026)
+
+- **Gebaut:** `BEREICH_NAMEN`, `zaehlText` (aus `STORES` abgeleitet, Test prüft jeden Speicher), `backupTag` (Ortszeit) in `js/logik/backup.js`; vor „Alles ersetzen“ speichert Elan die jetzigen Daten als `elan-vor-einspielen-<datum>.json`.
+- **Entscheidung:** Sicherung automatisch statt dritter Wahl „ohne Sicherung“: Schließen des Fensters (Zurück-Taste) liefert bei `bestaetige` dasselbe wie „Nein“ und hätte sonst ungesichert ersetzt. Bricht man das Ablegen ab, wird nichts ersetzt.
+- **Befund der Gegenrede:** Das Backup selbst war immer vollständig (`erstelleBackup` nimmt alle `STORES`); nur die Anzeige der Zähler war eine feste Liste.
+- **Befehle:** `npm test` (280) · `node tools/pruefe-app.cjs` (201).
+- **Fehler:** `const vorher` war im Test schon belegt (SyntaxError beim Start): umbenannt.
+
+## Session 18, Runde 4: Abhaken (06.12.2026)
+
+- **Gebaut:** `geplanteGerichte` in `js/logik/plan.js` (Zutaten mit gleichem `gericht` als eine Zeile); `db.schreibe` (mehrere Speicher, eine Transaktion); `speicher.uebernehmePlan` liefert die Rückgängig-Funktion gleich mit; `setzeSupplementListe` für „Alle genommen“.
+- **Entscheidung:** Kein Feld `planId` am Eintrag und keine Schema-Version 10: Rückgängig kennt die neuen Kennungen aus dem Aufruf. Grenze: Wer einen übernommenen Eintrag später von Hand löscht, setzt den Plan-Posten nicht zurück (wie bisher beim Banner).
+- **Befehle:** `npm test` (281) · `node tools/pruefe-app.cjs` (204, neu `abhakenLauf`).
+- **Fehler:** Bei 320 px schob sich „geplant“ in die kcal-Spalte: kcal in die kleine Zeile unter dem Namen, Knopf etwas schmaler. Erst das Bild zeigte es, der Test „rollt nicht“ war grün.
+
+## Session 18, Prüfung des Diffs durch einen Agenten (06.12.2026)
+
+- **Befunde umgesetzt:** Wasser-Zeile wird einmal gebaut (ein Eingabefehler setzte sie auf den Ladestand zurück); Meldungen tragen nur die Änderung (`{ neu }`, `{ weg }`, `wendeWasserAn`), damit ein veralteter Absender nichts überschreibt; Widget hört ohne Wasser-Ring selbst zu; Zuhörer werden nach jedem Zeichnen aufgeräumt (`elan:gezeichnet` aus dem Router); „Heute“ mit dem Datum von gestern in der Adresse springt auch auf den neuen Tag; lange Gerichtsnamen brechen um.
+- **Bewusst nicht:** „tippt“ über `value !== defaultValue` prüfen: `el()` setzt `value` als Eigenschaft, vorbelegte Felder gälten immer als geändert und Heute würde nie neu gezeichnet.
+- **Lernen:** Ein Zuhörer an einem Element, das immer in der Seite hängt (`#inhalt`), wird nie aufgeräumt; an die Seite der Ansicht hängen, die beim nächsten Zeichnen ersetzt wird.
+- **Befehle:** `npm test` (283) · `node tools/pruefe-app.cjs` (204).

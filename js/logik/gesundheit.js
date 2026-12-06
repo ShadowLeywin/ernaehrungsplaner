@@ -224,3 +224,13 @@ export function linienPunkte(werte, breite, hoehe, rand = 4, bereich = null) {
     return `${x.toFixed(1)},${y.toFixed(1)}`;
   }).join(' ');
 }
+
+/**
+ * Eine Wasser-Änderung auf eine Liste anwenden: { neu: messung } fügt hinzu (doppelt gemeldet zählt einmal),
+ * { weg: id } entfernt. Jeder Zuhörer pflegt so seine eigene Liste; ein veralteter Absender überschreibt nichts.
+ */
+export function wendeWasserAn(liste, aenderung) {
+  if (aenderung?.neu) return liste.some((m) => m.id === aenderung.neu.id) ? liste : [...liste, aenderung.neu];
+  if (aenderung?.weg) return liste.filter((m) => m.id !== aenderung.weg);
+  return liste;
+}

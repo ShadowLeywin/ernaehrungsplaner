@@ -6,7 +6,7 @@
 import { formatKurz, isoDatum, verschiebe } from '../logik/datum.js';
 import {
   ARTEN, WAEHLBARE_MASSE, artVon, bereinigeMasseAuswahl, gewichtsTrend, linienPunkte, messungId, pruefeGesundheit, pruefeMesswert, pruefeWasserMengen, sichtbareMasse, standUndAenderung,
-  tagesSumme, tagesWert, trendRichtung, verlauf, verlaufJeTag,
+  tagesSumme, tagesWert, trendRichtung, verlauf, verlaufJeTag, wendeWasserAn,
 } from '../logik/gesundheit.js';
 import { QUELLE_HC } from '../logik/healthconnect.js';
 import { aenderung, wertTrend, wochenRueckblick } from '../logik/rueckblick.js';
@@ -66,6 +66,8 @@ function messZeile(artId, messungen, datum, fehler, zusatz = {}) {
 export function tageswerteKarte({ datum, messungen, ziele, mengen }) {
   if (entwurf.datum !== datum) entwurf = { datum, werte: {} };
   const karte = el('section', { class: 'karte tageswerte', 'aria-label': 'Tageswerte' });
+  // Einmal bauen: zeichnet ein Eingabefehler die Karte neu, behält die Wasser-Zeile ihren aktuellen Stand
+  const wasser = wasserBereich(datum, messungen, ziele, mengen);
   const zeichne = (fehler = null) => {
     const schlaf = tagesWert(messungen, 'schlaf', datum);
     const schritte = tagesWert(messungen, 'schritte', datum);
@@ -92,16 +94,27 @@ export function tageswerteKarte({ datum, messungen, ziele, mengen }) {
         messZeile('schritte', messungen, datum, fehler, { inputmode: 'numeric' })),
       stand ? el('p', { class: 'klein tageswerte-stand' }, stand) : null,
       el('div', { class: 'einstell-knoepfe' }, el('button', { type: 'submit', class: 'knopf leise' }, 'Tageswerte speichern'))),
-      wasserBereich(datum, messungen, ziele, mengen));
+      wasser);
   };
   zeichne();
   return karte;
 }
 
-/**
- * Wasser mit drei eigenen Mengen. Die Knöpfe zeichnen neu (Ring und Zahl auf „Heute“ passen dann zusammen;
- * Getipptes hält der Entwurf). Tippt man auf den Wasser-Ring, ruft „Heute“ zeige() auf: dann ändert sich nur die Zeile.
+/*
+ * Wasser ändert sich an Ort und Stelle, nie durch Neuzeichnen der Seite (sonst wäre ein halb getippter
+ * Supplement-Name weg). Wer Wasser ändert, meldet die neue Liste des Tages; Ring auf „Heute“ und Wasser-Zeile hören zu.
  */
+// Zuhörer als Liste statt document-Listener: Der Router meldet jedes fertige Zeichnen ('elan:gezeichnet'),
+// dann fallen abgehängte Seiten weg und bleiben nicht im Speicher hängen.
+const wasserZuhoerer = new Set();
+document.addEventListener('elan:gezeichnet', () => { for (const z of wasserZuhoerer) if (!z.element.isConnected) wasserZuhoerer.delete(z); });
+/** Wasser geändert: aenderung ist { neu: messung } oder { weg: id } (siehe wendeWasserAn). */
+export const meldeWasser = (datum, aenderung) => {
+  for (const z of [...wasserZuhoerer]) if (z.element.isConnected && z.datum === datum) z.fn(aenderung);
+};
+/** fn(aenderung) bei jeder Wasser-Änderung für datum, solange element in der Seite hängt. */
+export const hoereWasser = (element, datum, fn) => { wasserZuhoerer.add({ element, datum, fn }); };
+
 function wasserBereich(datum, messungen, ziele, mengen) {
   // Nach Eingabezeit sortiert, damit „Letzten Schluck zurücknehmen“ wirklich den letzten trifft (ältere Einträge ohne Zeit zuerst)
   const nachZeit = (liste) => [...liste].sort((a, b) => String(a.erstellt ?? '').localeCompare(String(b.erstellt ?? '')));
@@ -114,7 +127,7 @@ function wasserBereich(datum, messungen, ziele, mengen) {
       const letzter = eintraege.at(-1);
       if (!letzter) return;
       await speicher.loescheMessung(letzter.id);
-      neuZeichnen();
+      meldeWasser(datum, { weg: letzter.id });
     },
   }, 'Letzten Schluck zurücknehmen');
   const zeige = (neu = eintraege) => {
@@ -126,8 +139,8 @@ function wasserBereich(datum, messungen, ziele, mengen) {
   };
   const trinke = async (ml) => {
     tippGefuehl();
-    await speicher.speichereMessung({ art: 'wasser', datum, wert: ml });
-    neuZeichnen();
+    const neu = await speicher.speichereMessung({ art: 'wasser', datum, wert: ml });
+    meldeWasser(datum, { neu });
   };
   zeige();
   const bereich = el('div', { class: 'wasser-bereich makro-wasser' },
@@ -135,7 +148,7 @@ function wasserBereich(datum, messungen, ziele, mengen) {
     el('span', { class: 'balken' }, fuellung),
     el('div', { class: 'chips wasser-knoepfe' }, mengen.map((ml) => el('button', { type: 'button', class: 'chip', onclick: () => trinke(ml) }, `+ ${zahl(ml)} ml`))),
     zurueck);
-  bereich.zeige = zeige;
+  hoereWasser(bereich, datum, (aenderung) => zeige(wendeWasserAn(eintraege, aenderung)));
   return bereich;
 }
 
@@ -145,7 +158,31 @@ export function supplementKarte(datum, supplements, tag) {
   const genommen = new Set(tag?.supplements ?? []);
   const sortiert = [...supplements].sort((a, b) => a.name.localeCompare(b.name, 'de'));
   const stand = el('span', { class: 'klein', id: 'supplement-stand' });
-  const zeigeStand = () => { stand.textContent = sortiert.length ? `${sortiert.filter((s) => genommen.has(s.id)).length} von ${sortiert.length}` : ''; };
+  let alleKnopf = null;
+  const zeigeStand = () => {
+    stand.textContent = sortiert.length ? `${sortiert.filter((s) => genommen.has(s.id)).length} von ${sortiert.length}` : '';
+    // Erst ab zwei offenen lohnt der Knopf
+    if (alleKnopf) alleKnopf.hidden = sortiert.filter((s) => !genommen.has(s.id)).length < 2;
+  };
+  // „Alle genommen“: ein Tipp statt fünf, an Ort und Stelle (kein Neuzeichnen), mit Rückgängig
+  const haken = new Map();
+  const setzeHaken = (ids) => {
+    genommen.clear();
+    for (const id of ids) genommen.add(id);
+    for (const [id, feld] of haken) { feld.checked = genommen.has(id); feld.closest('.haken')?.classList.toggle('erledigt', feld.checked); }
+    zeigeStand();
+  };
+  alleKnopf = el('button', {
+    type: 'button', class: 'knopf leise klein alle-genommen',
+    onclick: async () => {
+      const vorher = [...genommen];
+      const alle = sortiert.map((s) => s.id);
+      await speicher.setzeSupplementListe(datum, alle);
+      tippGefuehl();
+      setzeHaken(alle);
+      hinweis('Alle Supplements abgehakt.', { aktion: 'Rückgängig', beiAktion: async () => { await speicher.setzeSupplementListe(datum, vorher); setzeHaken(vorher); } });
+    },
+  }, 'Alle genommen');
   const nameFeld = el('input', { id: 'f-supplement-name', 'aria-label': 'Name des Supplements', placeholder: 'Neues Supplement', maxlength: 60, autocomplete: 'off' });
   const dosisFeld = el('input', { id: 'f-supplement-dosis', 'aria-label': 'Dosis', placeholder: 'Dosis', maxlength: 40, autocomplete: 'off' });
   zeigeStand();
@@ -153,7 +190,7 @@ export function supplementKarte(datum, supplements, tag) {
     el('div', { class: 'wasser-kopf' }, el('h2', { class: 'kartentitel' }, 'Supplements'), stand),
     sortiert.length ? el('ul', { class: 'zeilen' }, sortiert.map((s) => el('li', { class: genommen.has(s.id) ? 'haken erledigt' : 'haken' },
       el('label', {},
-        el('input', {
+        haken.set(s.id, el('input', {
           type: 'checkbox', checked: genommen.has(s.id) ? true : null,
           onchange: async (e) => {
             if (e.target.checked) tippGefuehl();
@@ -162,7 +199,7 @@ export function supplementKarte(datum, supplements, tag) {
             await speicher.setzeSupplementGenommen(datum, s.id, e.target.checked);
             zeigeStand();
           },
-        }),
+        })).get(s.id),
         el('span', { class: 'zeile-name' }, s.name, s.dosis ? el('small', {}, s.dosis) : null)),
       el('button', {
         type: 'button', class: 'rund', 'aria-label': `${s.name} aus der Liste entfernen`,
@@ -172,6 +209,7 @@ export function supplementKarte(datum, supplements, tag) {
           neuZeichnen();
         },
       }, icon('zu', 20))))) : el('p', { class: 'leer' }, 'Lege an, was du täglich nimmst. Dann hakst du es hier ab.'),
+    sortiert.length >= 2 ? alleKnopf : null,
     el('form', {
       class: 'zusatz zweifach',
       onsubmit: async (e) => {
@@ -401,6 +439,7 @@ function oeffneMass(art, name, messungen, datum, namen) {
   const frueher = [...alle].reverse().slice(0, 6);
   let text = alsText(tagesWert(messungen, art.id, datum));
   let neuerName = name;
+  const vorhanden = alle.find((m) => m.datum === datum) ?? null;
   blatt({
     titel: name,
     inhalt: (b) => {
@@ -409,9 +448,20 @@ function oeffneMass(art, name, messungen, datum, namen) {
         class: 'stapel', novalidate: true,
         onsubmit: async (e) => {
           e.preventDefault();
+          const namensAenderung = art.eigen && neuerName.trim() && neuerName.trim() !== name;
+          // Leeres Feld bei vorhandenem Wert: löschen (Tippfehler wie 88 statt 8,8 sonst für immer im Verlauf)
+          if (!String(text).trim() && vorhanden) {
+            if (namensAenderung) await speicher.setzeEinstellung('massNamen', { ...namen, [art.id]: neuerName.trim().slice(0, 30) });
+            await speicher.loescheMessung(vorhanden.id);
+            b.schliessen();
+            const zurueck = vorhanden.quelle === QUELLE_HC ? ' Der nächste Abgleich mit Health Connect holt ihn zurück.' : '';
+            hinweis(`${name} vom ${formatKurz(datum)} gelöscht.${zurueck}`, { aktion: 'Rückgängig', beiAktion: async () => { await speicher.speichereMessung(vorhanden); neuZeichnen(); } });
+            neuZeichnen();
+            return;
+          }
           const pruefung = pruefeMesswert(art.id, text);
           if (!pruefung.ok) { fehler.textContent = pruefung.fehler; return; }
-          if (art.eigen && neuerName.trim() && neuerName.trim() !== name) await speicher.setzeEinstellung('massNamen', { ...namen, [art.id]: neuerName.trim().slice(0, 30) });
+          if (namensAenderung) await speicher.setzeEinstellung('massNamen', { ...namen, [art.id]: neuerName.trim().slice(0, 30) });
           await speicher.speichereMessung({ art: art.id, datum, wert: pruefung.wert });
           b.schliessen();
           tippGefuehl('erfolg');
@@ -421,17 +471,23 @@ function oeffneMass(art, name, messungen, datum, namen) {
       },
       el('div', { class: 'eliste' },
         art.eigen ? zeileFeld({ name: 'mass-name', beschriftung: 'Name', value: name, maxlength: 30, oninput: (e) => { neuerName = e.target.value; } }) : null,
-        zeileFeld({ name: 'mass-wert', beschriftung: 'Heute', einheit: art.einheit, inputmode: 'decimal', value: text, oninput: (e) => { text = e.target.value; } })),
+        // autofocus statt verzögertem focus(): showModal setzt ihn sofort, ein späterer Sprung ins Feld kann kein Tippen stören
+        zeileFeld({ name: 'mass-wert', beschriftung: datum === isoDatum() ? 'Heute' : formatKurz(datum), einheit: art.einheit, inputmode: 'decimal', value: text, autofocus: true, oninput: (e) => { text = e.target.value; } })),
       fehler,
       // Verlauf direkt im Blatt: Entwicklung sehen, ohne die Seite zu wechseln
       alle.length >= 2 ? massLinie(art, alle) : null,
-      frueher.length ? el('ul', { class: 'zeilen mass-verlauf' }, frueher.map((m) => el('li', { class: 'zeile' },
+      // Früheren Wert antippen: dasselbe Blatt für diesen Tag, zum Korrigieren oder Löschen
+      frueher.length ? el('ul', { class: 'zeilen mass-verlauf' }, frueher.map((m) => el('li', {},
+        el('button', {
+          type: 'button', class: 'zeile', 'aria-label': `${formatKurz(m.datum)}: ${zahl(m.wert, art.stellen)} ${art.einheit} ändern`,
+          onclick: () => { b.schliessen(); oeffneMass(art, name, messungen, m.datum, namen); },
+        },
         el('span', { class: 'zeile-name' }, formatKurz(m.datum), m.quelle === QUELLE_HC ? el('small', {}, 'aus Health Connect') : null),
-        el('span', { class: 'zeile-wert' }, `${zahl(m.wert, art.stellen)} ${art.einheit}`)))) : null,
+        el('span', { class: 'zeile-wert' }, `${zahl(m.wert, art.stellen)} ${art.einheit}`))))) : null,
+      vorhanden ? el('p', { class: 'klein' }, 'Feld leeren und speichern löscht den Wert. Frühere Werte antippen zum Ändern.') : null,
       el('div', { class: 'einstell-knoepfe' }, el('button', { type: 'submit', class: 'knopf' }, 'Speichern')));
     },
   });
-  requestAnimationFrame(() => document.getElementById('f-mass-wert')?.focus());
 }
 
 /* ---------- Verläufe ---------- */

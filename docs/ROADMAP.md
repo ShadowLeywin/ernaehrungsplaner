@@ -181,4 +181,4 @@ Die Primärseiten (operations.osmfoundation.org, overpass-api.de, prices.openfoo
 
 | Fehler | Beleg | Nächster Schritt |
 |---|---|---|
-| Eigenes Körpermaß: Der Wert wird gespeichert, der eingegebene Name geht selten verloren (Kachel heißt weiter „Eigenes Maß 1“). Im Browsertest bisher als „wackliger Test“ geführt | Diagnose am 23.11.2026 zweimal: `gespeichert: [88]`, Name nicht in `massNamen` | Ursache suchen (Vermutung: Rennen zwischen Neuzeichnen nach dem vorigen Speichern und dem Öffnen des Blatts); Léon prüft am Handy, ob es dort vorkommt |
+| (06.12.2026: verzögerter Fokus durch `autofocus` ersetzt, eine vermutete Ursache; noch nicht bestätigt) Eigenes Körpermaß: Der Wert wird gespeichert, der eingegebene Name geht selten verloren (Kachel heißt weiter „Eigenes Maß 1“). Im Browsertest bisher als „wackliger Test“ geführt | Diagnose am 23.11.2026 zweimal: `gespeichert: [88]`, Name nicht in `massNamen` | Ursache suchen (Vermutung: Rennen zwischen Neuzeichnen nach dem vorigen Speichern und dem Öffnen des Blatts); Léon prüft am Handy, ob es dort vorkommt |

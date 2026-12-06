@@ -1,7 +1,7 @@
 // Backup: alle Nutzerdaten als eine JSON-Datei. Reine Funktionen (Bauen und Prüfen).
 // Browser-Speicher kann gelöscht werden; das Backup ist der einzige Schutz davor.
 
-import { tageZwischen } from './datum.js';
+import { isoDatum, tageZwischen } from './datum.js';
 import { APP_KENNUNG, SCHEMA_VERSION, STORES } from './schema.js';
 import { migriereEinkaufSatz } from './zeitraum.js';
 
@@ -87,3 +87,21 @@ export function backupFaellig(letztesBackup, heute, anzahlEintraege) {
   const tage = tageZwischen(letztesBackup, heute);
   return { faellig: tage > BACKUP_NACH_TAGEN, tage };
 }
+
+/** Namen der Speicher für die Rückfrage vor dem Einspielen. Ein neuer Speicher ohne Namen erscheint mit seiner Kennung. */
+export const BEREICH_NAMEN = {
+  eintraege: 'Einträge im Tagebuch', plan: 'geplante Mahlzeiten', rezepte: 'Rezepte', zutaten: 'eigene Zutaten',
+  vorlieben: 'Angaben in der Mag-Liste', messungen: 'Körperwerte', supplements: 'Supplements', labor: 'Laborwerte',
+  symptome: 'Symptome', angebote: 'Angebote', tage: 'Tagesangaben', einkauf: 'Häkchen der Einkaufsliste',
+  maerkte: 'Märkte', preise: 'gemerkte Preise', einstellungen: 'Einstellungen',
+};
+
+/** „Rezepte: 3, …“ für alle Speicher aus STORES (nicht aus einer eigenen Liste, die beim nächsten Speicher veraltet). */
+export const zaehlText = (anzahl, zahlText = String) => Object.keys(STORES)
+  .map((id) => `${BEREICH_NAMEN[id] ?? id}: ${zahlText(anzahl[id] ?? 0)}`).join(', ');
+
+/** Tag eines Backups in Ortszeit: erstelltAm ist UTC, ein Backup um 0:30 Uhr gehört zum selben Tag, nicht zum Vortag. */
+export const backupTag = (erstelltAm) => {
+  const d = new Date(erstelltAm);
+  return Number.isNaN(d.getTime()) ? null : isoDatum(d);
+};

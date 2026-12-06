@@ -18,6 +18,23 @@ export function alsEintraege(posten) {
 }
 
 /**
+ * Offene Plan-Posten einer Mahlzeit als Gerichte: Zutaten aus demselben Gericht (Plan-Import, Feld gericht)
+ * bilden eine Zeile, alles andere steht einzeln. Reihenfolge wie geplant.
+ * Liefert [{ titel, posten, kcal }].
+ */
+export function geplanteGerichte(posten, slotId) {
+  const gruppen = new Map();
+  const offen = posten.filter((p) => !p.uebernommen && p.slot === slotId)
+    .sort((a, b) => String(a.erstellt ?? '').localeCompare(String(b.erstellt ?? '')));
+  for (const p of offen) {
+    const schluessel = p.gericht ? `g:${p.gericht}` : `p:${p.id}`;
+    if (!gruppen.has(schluessel)) gruppen.set(schluessel, { titel: p.gericht ?? p.name, posten: [] });
+    gruppen.get(schluessel).posten.push(p);
+  }
+  return [...gruppen.values()].map((g) => ({ ...g, kcal: Math.round(summeEintraege(g.posten).kcal ?? 0) }));
+}
+
+/**
  * Einkaufsliste aus den Plan-Posten einer Woche.
  * Rezepte werden in ihre Zutaten aufgelöst und auf die geplante Menge umgerechnet,
  * gleiche Zutaten zusammengezählt. rezepte und zutaten sind Maps nach id.
@@ -68,13 +85,18 @@ export function mengeText(gramm) {
 }
 
 /** Die offene Liste als Text zum Teilen oder Kopieren */
-export function listeAlsText(liste, eigene, erledigt, titel) {
+// gang: optional (kategorie) => Überschrift; dann steht vor jedem Bereich eine Zeile, damit man im Laden überfliegt
+export function listeAlsText(liste, eigene, erledigt, titel, gang = null) {
   const zeilen = [titel];
+  let letzte = null;
   for (const p of liste) {
     if (erledigt.has(p.schluessel)) continue;
+    if (gang && p.kategorie !== letzte) { zeilen.push('', `${gang(p.kategorie)}:`); letzte = p.kategorie; }
     zeilen.push(`- ${p.name}${p.marke ? ` (${p.marke})` : ''}: ${mengeText(p.gramm)}${p.stueck ? `, etwa ${p.stueck} Stück` : ''}`);
   }
-  for (const e of eigene) if (!e.erledigt) zeilen.push(`- ${e.name}`);
+  const offeneEigene = eigene.filter((e) => !e.erledigt);
+  if (gang && offeneEigene.length) zeilen.push('', 'Eigene Posten:');
+  for (const e of offeneEigene) zeilen.push(`- ${e.name}`);
   return zeilen.join('\n');
 }
 

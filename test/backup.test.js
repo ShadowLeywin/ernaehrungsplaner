@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
 import test from 'node:test';
-import { backupDateiname, erstelleBackup, pruefeBackup } from '../js/logik/backup.js';
+import { BEREICH_NAMEN, backupDateiname, backupTag, erstelleBackup, pruefeBackup, zaehlText } from '../js/logik/backup.js';
 import { SCHEMA_VERSION, STORES } from '../js/logik/schema.js';
 
 const DATEN = {
@@ -96,4 +96,19 @@ test('backupFaellig: erst ab fünf Einträgen, dann ohne Backup oder nach mehr a
   assert.deepEqual(backupFaellig('2026-10-25', '2026-11-14', 50), { faellig: true, tage: 20 });
   assert.deepEqual(backupFaellig('2026-10-31', '2026-11-14', 50), { faellig: false, tage: 14 });
   assert.deepEqual(backupFaellig('2026-11-14', '2026-11-14', 50), { faellig: false, tage: 0 });
+});
+
+test('zaehlText nennt jeden Speicher aus STORES mit Namen', () => {
+  for (const id of Object.keys(STORES)) assert.ok(BEREICH_NAMEN[id], `Name für ${id} fehlt`);
+  const text = zaehlText({ rezepte: 3, maerkte: 2 });
+  assert.match(text, /Rezepte: 3/);
+  assert.match(text, /Märkte: 2/);
+  assert.match(text, /gemerkte Preise: 0/);
+  assert.equal(text.split(', ').length, Object.keys(STORES).length);
+});
+
+test('backupTag rechnet in Ortszeit, ungültig ergibt null', () => {
+  const kurzNachMitternacht = new Date(2026, 11, 6, 0, 30);
+  assert.equal(backupTag(kurzNachMitternacht.toISOString()), '2026-12-06');
+  assert.equal(backupTag('kein Datum'), null);
 });

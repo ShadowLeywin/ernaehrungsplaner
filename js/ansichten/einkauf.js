@@ -150,7 +150,7 @@ export async function zeigeEinkauf(wurzel, teile) {
 
   const teilen = async () => {
     try {
-      if ((await teileText(listeAlsText(liste, eigene, erledigt, `Einkauf ${zeitraumText(z)}`), 'Einkaufsliste')) === 'kopiert') hinweis('Liste kopiert.');
+      if ((await teileText(listeAlsText(liste, eigene, erledigt, `Einkauf ${zeitraumText(z)}`, kategorieName), 'Einkaufsliste')) === 'kopiert') hinweis('Liste kopiert.');
     } catch {
       hinweis('Teilen hat nicht geklappt.');
     }

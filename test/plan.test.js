@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
-import { alsEintraege, einkaufsliste, listeAlsText, mengeText, naechsterFreierSlot } from '../js/logik/plan.js';
+import { alsEintraege, einkaufsliste, geplanteGerichte, listeAlsText, mengeText, naechsterFreierSlot } from '../js/logik/plan.js';
 
 const REZEPT = {
   id: 'r1', name: 'Testeintopf', portionen: 4,
@@ -86,4 +86,29 @@ test('planJeSlot: Posten je Mahlzeit, kcal und Ziel aus dem Anteil, leere Mahlze
   assert.equal(abend.ziel, Math.round(2000 * slots.find((s) => s.id === 'abend').anteil));
   assert.equal(je.find((s) => s.slot.id === 'fruehstueck').kcal, 296);
   assert.equal(je.find((s) => s.slot.id === 'mittag').posten.length, 0);
+});
+
+test('listeAlsText mit Gängen: Überschrift je Bereich, Erledigtes ohne leere Überschrift', () => {
+  const liste = [
+    { schluessel: 'a', name: 'Brot', gramm: 500, kategorie: 'getreide' },
+    { schluessel: 'b', name: 'Apfel', gramm: 300, kategorie: 'obst' },
+    { schluessel: 'c', name: 'Birne', gramm: 200, kategorie: 'obst' },
+    { schluessel: 'd', name: 'Milch', gramm: 1000, kategorie: 'milch' },
+  ];
+  const text = listeAlsText(liste, [{ name: 'Spülmittel', erledigt: false }], new Set(['d']), 'Einkauf', (k) => k.toUpperCase());
+  assert.equal(text, 'Einkauf\n\nGETREIDE:\n- Brot: 500 g\n\nOBST:\n- Apfel: 300 g\n- Birne: 200 g\n\nEigene Posten:\n- Spülmittel');
+});
+
+test('geplanteGerichte: Zutaten eines Gerichts als eine Zeile, Übernommenes und andere Mahlzeiten fehlen', () => {
+  const je100 = { kcal: 100 };
+  const posten = [
+    { id: '1', slot: 'mittag', name: 'Reis', gramm: 100, je100, gericht: 'Chili', erstellt: '1' },
+    { id: '2', slot: 'mittag', name: 'Bohnen', gramm: 200, je100, gericht: 'Chili', erstellt: '2' },
+    { id: '3', slot: 'mittag', name: 'Apfel', gramm: 150, je100, erstellt: '3' },
+    { id: '4', slot: 'mittag', name: 'Joghurt', gramm: 100, je100, erstellt: '4', uebernommen: true },
+    { id: '5', slot: 'abend', name: 'Brot', gramm: 100, je100, erstellt: '5' },
+  ];
+  const g = geplanteGerichte(posten, 'mittag');
+  assert.deepEqual(g.map((x) => [x.titel, x.posten.length, x.kcal]), [['Chili', 2, 300], ['Apfel', 1, 150]]);
+  assert.deepEqual(geplanteGerichte(posten, 'frueh'), []);
 });

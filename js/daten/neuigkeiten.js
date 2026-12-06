@@ -4,6 +4,22 @@
 export const NEUIGKEITEN = [
   {
     version: '1.0.0',
+    datum: '2026-12-06',
+    titel: 'Nichts geht verloren',
+    punkte: [
+      '„Offene Posten teilen“ schreibt die Bereiche als Überschriften, in der Reihenfolge deiner Gänge.',
+      'Kommt Elan aus dem Hintergrund zurück, bleibt ein halb getipptes Rezept oder eine neue Zutat erhalten. Neue Werte aus Health Connect erscheinen auf Heute und Fortschritt; ist dort gerade ein Blatt offen, kommt nur ein Hinweis „Aktualisieren“.',
+      'Bleibt Elan über Nacht offen, springt „Heute“ beim Zurückkehren auf den neuen Tag. Vorher landete das Frühstück am Vortag.',
+      'Mehrere Häkchen schnell hintereinander (Supplements, Tagestyp) gehen nicht mehr verloren.',
+      'Wasser zählt an Ort und Stelle: Ein halb getippter Supplement-Name bleibt stehen, und „Rückgängig“ nimmt genau den richtigen Schluck zurück, auch nach weiteren Tipps.',
+      'Körpermaße korrigieren: Im Blatt einen früheren Wert antippen und ändern. Feld leeren und speichern löscht den Wert, mit Rückgängig.',
+      'Backup einspielen: Vorher speichert Elan deine jetzigen Daten als eigene Datei („vor-einspielen“), damit du zurück kannst. Die Rückfrage nennt jetzt auch Märkte, Preise und Einkaufshäkchen, und ein Backup kurz nach Mitternacht zeigt den richtigen Tag.',
+      'Geplantes steht blass in seiner Mahlzeit, ein Gericht aus dem Plan-Import als eine Zeile. „Gegessen“ trägt alle Zutaten auf einmal ein, mit Rückgängig. Auch „Übernehmen“ oben lässt sich jetzt rückgängig machen.',
+      'Supplements: „Alle genommen“ hakt alles mit einem Tipp ab, ab zwei offenen.',
+    ],
+  },
+  {
+    version: '1.0.0',
     datum: '2026-12-04',
     titel: 'Einkaufsliste nach deinen Gängen',
     punkte: [
