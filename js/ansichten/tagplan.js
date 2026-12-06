@@ -2,14 +2,15 @@
 // Jede Mahlzeit hat ihr eigenes Plus; so landet das Abendessen im Abendessen, ohne Umweg über ein Auswahlfeld.
 
 import { formatLang, formatTag, isoDatum, istGueltig, relativ, verschiebe } from '../logik/datum.js';
-import { fuerMenge, summeEintraege } from '../logik/naehrwerte.js';
-import { alsEintraege, planJeSlot } from '../logik/plan.js';
+import { summeEintraege } from '../logik/naehrwerte.js';
+import { alsEintraege, gerichteImPlan, planJeSlot } from '../logik/plan.js';
 import { APP_NAME } from '../logik/schema.js';
 import { TAGESTYPEN, tagestypFuer } from '../logik/ziele.js';
 import { neuZeichnen } from '../router.js';
 import * as speicher from '../speicher.js';
 import { el, haenge, hinweis, icon, zahl } from '../ui.js';
-import { oeffneEintrag, oeffneZutatWahl } from './eintrag.js';
+import { oeffneZutatWahl } from './eintrag.js';
+import { gerichtZeile } from './gericht.js';
 import { SLOT_EMOJI } from './heute.js';
 
 export async function zeigeTagPlan(wurzel, datumTeil) {
@@ -55,10 +56,6 @@ export async function zeigeTagPlan(wurzel, datumTeil) {
           type: 'button', class: 'rund plus', 'aria-label': `In ${slot.name} einplanen`,
           onclick: () => oeffneZutatWahl({ datum, slot: slot.id, beiFertig: neuZeichnen, ziel: 'plan' }),
         }, icon('plus'))),
-      liste.length ? el('ul', { class: 'eintraege' }, liste.map((p) => el('li', {},
-        el('button', { type: 'button', class: p.uebernommen ? 'eintrag erledigt' : 'eintrag', onclick: () => oeffneEintrag({ eintrag: p, beiFertig: neuZeichnen, ziel: 'plan' }) },
-          el('span', { class: 'eintrag-name' }, p.name, p.uebernommen ? el('small', {}, 'im Tagebuch') : (p.rezeptId ? el('small', {}, 'Rezept') : (p.gericht ? el('small', {}, `aus ${p.gericht}`) : null))),
-          el('span', { class: 'eintrag-menge' }, `${zahl(p.gramm, 1)} g`),
-          el('span', { class: 'eintrag-kcal' }, `${zahl(fuerMenge(p.je100, p.gramm).kcal ?? 0)} kcal`))))) : null)))),
+      liste.length ? el('ul', { class: 'eintraege' }, gerichteImPlan(liste).map((g) => gerichtZeile(g))) : null)))),
     offen.length ? el('div', { class: 'knopfreihe' }, el('button', { type: 'button', class: 'knopf', onclick: uebernehmen }, 'Ins Tagebuch übernehmen')) : null);
 }

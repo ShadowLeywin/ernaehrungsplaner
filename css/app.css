@@ -1160,3 +1160,10 @@ a.ezeile > svg { color: var(--tinte-leise); flex: none; }
 .portionen-wahl { display: flex; align-items: center; gap: 0.5rem; flex-wrap: wrap; margin-top: 0.5rem; }
 .portionen-stand { min-width: 7.5rem; text-align: center; font-weight: 650; }
 .portionen-wahl .rund:disabled { opacity: 0.35; }
+
+/* Gericht-Blatt: Tag und Mahlzeit nebeneinander, bei 320 px untereinander; Knöpfe volle Breite */
+.gericht-blatt .feld-paar { display: grid; grid-template-columns: repeat(auto-fit, minmax(10.5rem, 1fr)); gap: 0.625rem; }
+.gericht-blatt .feld-paar .feld { margin: 0; }
+.gericht-blatt select { width: 100%; }
+.gericht-blatt > .knopf { width: 100%; }
+.knopf.warnung-text { color: var(--warnung); }

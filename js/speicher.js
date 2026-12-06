@@ -132,6 +132,21 @@ export async function uebernehmePlan(posten) {
   ]);
 }
 
+/**
+ * Geänderte Plan-Posten (verschoben, getauscht) in EINER Transaktion speichern: Ein Gericht zieht ganz um oder gar nicht.
+ * alt sind dieselben Posten vor der Änderung; die gelieferte Funktion stellt sie wieder her.
+ */
+export async function aenderePlan(neu, alt) {
+  await db.schreibe(neu.map((satz) => ({ store: 'plan', satz })));
+  return () => db.schreibe(alt.map((satz) => ({ store: 'plan', satz })));
+}
+
+/** Alle Posten eines Gerichts aus dem Plan nehmen; die gelieferte Funktion legt sie wieder hin. */
+export async function entfernePlan(posten) {
+  await db.schreibe(posten.map((p) => ({ store: 'plan', loesche: p.id })));
+  return () => db.schreibe(posten.map((satz) => ({ store: 'plan', satz })));
+}
+
 /** Häkchen und eigene Posten einer Woche; woche ist das Datum des Montags. */
 /** Häkchen und eigene Posten der Liste eines Zeitraums; schluessel aus zeitraumSchluessel() */
 export const einkaufImZeitraum = (schluessel) => db.nachIndex('einkauf', 'zeitraum', schluessel);

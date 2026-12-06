@@ -1,8 +1,8 @@
 // Ansicht "Woche": Mahlzeiten für sieben Tage vormerken und ins Tagebuch übernehmen.
 
 import { WOCHENTAGE, ausIso, formatTag, formatTagKurz, formatZeitraum, isoDatum, istGueltig, verschiebe } from '../logik/datum.js';
-import { fuerMenge, summeEintraege } from '../logik/naehrwerte.js';
-import { alsEintraege, naechsterFreierSlot } from '../logik/plan.js';
+import { summeEintraege } from '../logik/naehrwerte.js';
+import { alsEintraege, gerichteImPlan, naechsterFreierSlot } from '../logik/plan.js';
 import { haltbarkeitsWarnungen } from '../logik/rezepte.js';
 import { APP_NAME } from '../logik/schema.js';
 import { wochenTage } from '../logik/woche.js';
@@ -11,7 +11,8 @@ import { neuZeichnen } from '../router.js';
 import * as speicher from '../speicher.js';
 import { el, haenge, hinweis, icon, zahl } from '../ui.js';
 import { zeigeEinkauf } from './einkauf.js';
-import { oeffneEintrag, oeffneZutatWahl } from './eintrag.js';
+import { oeffneZutatWahl } from './eintrag.js';
+import { gerichtZeile } from './gericht.js';
 import { ansichtWahl, ladePlanAnsicht, zeigeMonat } from './monat.js';
 import { zeigeTagPlan } from './tagplan.js';
 import { zeigePlanImport } from './planimport.js';
@@ -106,11 +107,8 @@ function tagBereich({ datum, istHeute, posten, typ, ziele, warnungen }) {
         type: 'button', class: 'rund plus', 'aria-label': `Für ${wochentag} einplanen`,
         onclick: () => oeffneZutatWahl({ datum, slot: naechsterFreierSlot(posten), beiFertig: neuZeichnen, ziel: 'plan' }),
       }, icon('plus'))),
-    posten.length ? el('ul', { class: 'eintraege' }, posten.map((p) => el('li', {},
-      el('button', { type: 'button', class: p.uebernommen ? 'eintrag erledigt' : 'eintrag', onclick: () => oeffneEintrag({ eintrag: p, beiFertig: neuZeichnen, ziel: 'plan' }) },
-        el('span', { class: 'eintrag-name' }, p.name, el('small', {}, [slotName(p.slot), p.gericht ? `aus ${p.gericht}` : null, p.uebernommen ? 'im Tagebuch' : null].filter(Boolean).join(', '))),
-        el('span', { class: 'eintrag-menge' }, `${zahl(p.gramm, 1)} g`),
-        el('span', { class: 'eintrag-kcal' }, `${zahl(fuerMenge(p.je100, p.gramm).kcal ?? 0)} kcal`))))) : null,
+    // Ein Gericht aus dem Plan-Import ist eine Zeile, nicht fünf Zutaten; ein Tipp öffnet Verschieben und Tauschen
+    posten.length ? el('ul', { class: 'eintraege' }, gerichteImPlan(posten).map((g) => gerichtZeile(g, [slotName(g.slot)]))) : null,
     posten.filter((p) => warnungen.has(p.id)).map((p) => {
       const warnung = warnungen.get(p.id);
       return el('p', { class: 'merkzettel haltbar' },

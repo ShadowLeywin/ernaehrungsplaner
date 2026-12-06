@@ -19,20 +19,56 @@ export function alsEintraege(posten) {
 }
 
 /**
- * Offene Plan-Posten einer Mahlzeit als Gerichte: Zutaten aus demselben Gericht (Plan-Import, Feld gericht)
- * bilden eine Zeile, alles andere steht einzeln. Reihenfolge wie geplant.
- * Liefert [{ titel, posten, kcal }].
+ * Plan-Posten als Gerichte: Zutaten aus demselben Gericht (Plan-Import, Feld gericht) am selben Tag und in derselben
+ * Mahlzeit bilden eine Zeile, alles andere (auch ein Rezept) steht einzeln. Schon Übernommenes bildet eigene Zeilen,
+ * damit „im Tagebuch“ und „noch offen“ nie in einer Zeile gemischt sind. Reihenfolge wie übergeben.
+ * Liefert [{ schluessel, titel, datum, slot, posten, kcal, gramm, erledigt }].
  */
-export function geplanteGerichte(posten, slotId) {
+export function gerichteImPlan(posten) {
   const gruppen = new Map();
-  const offen = posten.filter((p) => !p.uebernommen && p.slot === slotId)
-    .sort((a, b) => String(a.erstellt ?? '').localeCompare(String(b.erstellt ?? '')));
-  for (const p of offen) {
-    const schluessel = p.gericht ? `g:${p.gericht}` : `p:${p.id}`;
-    if (!gruppen.has(schluessel)) gruppen.set(schluessel, { titel: p.gericht ?? p.name, posten: [] });
+  for (const p of posten) {
+    const schluessel = [p.datum, p.slot, p.uebernommen ? 'x' : 'o', p.gericht ? `g:${p.gericht}` : `p:${p.id}`].join('|');
+    if (!gruppen.has(schluessel)) {
+      gruppen.set(schluessel, { schluessel, titel: p.gericht ?? p.name, datum: p.datum, slot: p.slot, erledigt: Boolean(p.uebernommen), posten: [] });
+    }
     gruppen.get(schluessel).posten.push(p);
   }
-  return [...gruppen.values()].map((g) => ({ ...g, kcal: Math.round(summeEintraege(g.posten).kcal ?? 0) }));
+  return [...gruppen.values()].map((g) => ({
+    ...g,
+    kcal: Math.round(summeEintraege(g.posten).kcal ?? 0),
+    gramm: g.posten.reduce((s, p) => s + (Number(p.gramm) || 0), 0),
+  }));
+}
+
+/**
+ * Offene Plan-Posten einer Mahlzeit als Gerichte (für „Heute“). Reihenfolge wie geplant.
+ * Liefert [{ titel, posten, kcal, … }] wie gerichteImPlan.
+ */
+export function geplanteGerichte(posten, slotId) {
+  const offen = posten.filter((p) => !p.uebernommen && p.slot === slotId)
+    .sort((a, b) => String(a.erstellt ?? '').localeCompare(String(b.erstellt ?? '')));
+  return gerichteImPlan(offen);
+}
+
+/** Alle Posten eines Gerichts an einen anderen Tag und/oder in eine andere Mahlzeit; liefert die geänderten Posten. */
+export function verschiebeGericht(posten, { datum, slot }) {
+  return posten.map((p) => ({ ...p, datum, slot }));
+}
+
+/** Zwei Gerichte tauschen ihre Plätze (Tag und Mahlzeit); liefert alle geänderten Posten. */
+export function tauscheGerichte(a, b) {
+  return [
+    ...verschiebeGericht(a.posten, { datum: b.datum, slot: b.slot }),
+    ...verschiebeGericht(b.posten, { datum: a.datum, slot: a.slot }),
+  ];
+}
+
+/**
+ * Gerichte, mit denen ein Gericht tauschen kann: noch offen, nicht es selbst und nicht schon am selben Platz
+ * (ein Tausch dort änderte nichts).
+ */
+export function tauschPartner(gericht, alle) {
+  return alle.filter((g) => !g.erledigt && g.schluessel !== gericht.schluessel && !(g.datum === gericht.datum && g.slot === gericht.slot));
 }
 
 /**
