@@ -4,6 +4,14 @@
 export const NEUIGKEITEN = [
   {
     version: '1.0.0',
+    datum: '2026-12-06',
+    titel: 'Kleinere Verbesserungen',
+    punkte: [
+      '„Offene Posten teilen“ schreibt die Bereiche als Überschriften, in der Reihenfolge deiner Gänge.',
+    ],
+  },
+  {
+    version: '1.0.0',
     datum: '2026-12-04',
     titel: 'Einkaufsliste nach deinen Gängen',
     punkte: [

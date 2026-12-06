@@ -87,3 +87,14 @@ test('planJeSlot: Posten je Mahlzeit, kcal und Ziel aus dem Anteil, leere Mahlze
   assert.equal(je.find((s) => s.slot.id === 'fruehstueck').kcal, 296);
   assert.equal(je.find((s) => s.slot.id === 'mittag').posten.length, 0);
 });
+
+test('listeAlsText mit Gängen: Überschrift je Bereich, Erledigtes ohne leere Überschrift', () => {
+  const liste = [
+    { schluessel: 'a', name: 'Brot', gramm: 500, kategorie: 'getreide' },
+    { schluessel: 'b', name: 'Apfel', gramm: 300, kategorie: 'obst' },
+    { schluessel: 'c', name: 'Birne', gramm: 200, kategorie: 'obst' },
+    { schluessel: 'd', name: 'Milch', gramm: 1000, kategorie: 'milch' },
+  ];
+  const text = listeAlsText(liste, [{ name: 'Spülmittel', erledigt: false }], new Set(['d']), 'Einkauf', (k) => k.toUpperCase());
+  assert.equal(text, 'Einkauf\n\nGETREIDE:\n- Brot: 500 g\n\nOBST:\n- Apfel: 300 g\n- Birne: 200 g\n\nEigene Posten:\n- Spülmittel');
+});
