@@ -5,9 +5,12 @@ export const NEUIGKEITEN = [
   {
     version: '1.0.0',
     datum: '2026-12-06',
-    titel: 'Kleinere Verbesserungen',
+    titel: 'Nichts geht verloren',
     punkte: [
       '„Offene Posten teilen“ schreibt die Bereiche als Überschriften, in der Reihenfolge deiner Gänge.',
+      'Kommt Elan aus dem Hintergrund zurück, bleibt ein halb getipptes Rezept oder eine neue Zutat erhalten. Neue Werte aus Health Connect erscheinen auf Heute und Fortschritt; ist dort gerade ein Blatt offen, kommt nur ein Hinweis „Aktualisieren“.',
+      'Bleibt Elan über Nacht offen, springt „Heute“ beim Zurückkehren auf den neuen Tag. Vorher landete das Frühstück am Vortag.',
+      'Mehrere Häkchen schnell hintereinander (Supplements, Tagestyp) gehen nicht mehr verloren.',
     ],
   },
   {

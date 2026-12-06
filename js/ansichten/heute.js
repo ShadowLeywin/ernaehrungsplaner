@@ -26,6 +26,8 @@ const ansicht = { offen: false, modus: 'tag' };
 export async function zeigeHeute(wurzel, [parameter]) {
   const heute = isoDatum();
   const datum = istGueltig(parameter) ? parameter : heute;
+  // Für die Rückkehr in die App: war „Heute“ gestern gezeichnet, springt es auf den neuen Tag (main.js)
+  document.documentElement.dataset.heuteAm = heute;
   const woche = wochenTage(datum);
   const [eintraege, ziele, wochenplan, tag, slots, wochenEintraege, vortag, plan, letztesBackup, anzahlEintraege, referenz, wasserHeute, gesundheit, ringe, supplements, wasserMengen] = await Promise.all([
     speicher.eintraegeAm(datum), speicher.ladeZiele(), speicher.ladeWoche(), speicher.holeTag(datum), speicher.ladeSlots(),

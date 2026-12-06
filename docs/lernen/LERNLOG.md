@@ -514,3 +514,12 @@ Ein Eintrag pro Runde, höchstens 8 Zeilen. Keine persönlichen Gesundheitsdaten
 - **Befehle:** `npm test` (275, neu `test/gaenge.test.js`) · `BILDER=… node tools/pruefe-app.cjs` (196).
 - **Fehler:** Test erwartete Getreide nach einem Tipp vorn, Gemüse lag aber dazwischen: zweimal tippen. Im Bild stand „Apfel“ als Buchstabenturm: Menge und „Immer“ hatten `flex: none`, der Name bekam den ganzen Platzmangel. Lösung: Name mindestens 6rem, Menge darf umbrechen; neue Prüfung „schmalster Name ≥ 40 px bei 320 px“.
 - **Begriff:** Flex-Schrumpfen: Platzmangel trifft nur Elemente mit `flex-shrink` > 0.
+
+## Session 18, Runde 1: Nichts geht verloren (06.12.2026)
+
+- **Was und warum:** Léon: „Baue nach deinen Ideen weiter, auch mit Subagenten zum Debattieren.“ Zwei Agenten sammelten Ideen (Alltag, Qualität), ein dritter prüfte jede Behauptung im Code und strich (B9 Service Worker, A9 Plan-Treue). Ergebnis: 4 Runden, Fehler vor Funktionen.
+- **Gebaut:** `nachRueckkehr` in `js/logik/navigation.js` (neu zeichnen nur Heute/Fortschritt, bei offenem Blatt oder Tippen nur Hinweis; Tagwechsel über `data-heute-am`); `db.aendere` liest und schreibt in einer Transaktion, `aendereTag` nutzt es.
+- **Entscheidung:** Transaktion statt Sperre in JavaScript: hält auch, wenn Abgleich und Tippen gleichzeitig schreiben. Verworfen: Warteschlange je Datum (nur im selben Tab sicher, mehr Code).
+- **Befehle:** `npm test` (278) · `node tools/pruefe-app.cjs` (198, neu `rueckkehrLauf`).
+- **Fehler:** Der alte Teilen-Test zählte genau 3 Zeilen; mit Überschriften sind es mehr. Test prüft jetzt Inhalt statt Zeilenzahl.
+- **Begriff:** IndexedDB-Autocommit: Eine Transaktion endet, sobald kein Auftrag mehr offen ist; ein `await` auf etwas anderes beendet sie.

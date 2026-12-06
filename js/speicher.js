@@ -173,11 +173,12 @@ export const setzeSupplementGenommen = (datum, id, genommen) => aendereTag(datum
 });
 
 /** Tagessatz lesen, ändern, speichern. Steht außer dem Datum nichts mehr drin, wird er entfernt. */
-async function aendereTag(datum, aendere) {
-  const tag = (await db.hole('tage', datum)) ?? { datum };
-  aendere(tag);
-  if (Object.keys(tag).length === 1) return db.loesche('tage', datum);
-  return db.speichere('tage', tag);
+function aendereTag(datum, aendere) {
+  return db.aendere('tage', datum, (alt) => {
+    const tag = alt ?? { datum };
+    aendere(tag);
+    return Object.keys(tag).length === 1 ? null : tag;
+  });
 }
 
 /* ---------- Health ---------- */

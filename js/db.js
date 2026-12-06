@@ -114,6 +114,22 @@ export const nachIndex = (store, index, wert) => tx(store, 'readonly', (t) => wa
 export const imBereich = (store, index, von, bis) => tx(store, 'readonly', (t) => warte(t.objectStore(store).index(index).getAll(IDBKeyRange.bound(von, bis))));
 export const speichere = (store, satz) => tx(store, 'readwrite', (t) => { t.objectStore(store).put(satz); return satz; });
 export const loesche = (store, schluessel) => tx(store, 'readwrite', (t) => { t.objectStore(store).delete(schluessel); });
+/**
+ * Satz lesen, ändern, schreiben in EINER Transaktion: zwei schnelle Änderungen am selben Satz
+ * (zwei Häkchen, Abgleich während des Tippens) überschreiben sich so nicht gegenseitig.
+ * aendere(satz | undefined) muss synchron sein (ein await würde die Transaktion beenden)
+ * und gibt den neuen Satz zurück oder null zum Löschen.
+ */
+export const aendere = (store, schluessel, aendere) => tx(store, 'readwrite', (t) => new Promise((ok, nein) => {
+  const os = t.objectStore(store);
+  const anfrage = os.get(schluessel);
+  anfrage.onerror = () => nein(anfrage.error);
+  anfrage.onsuccess = () => {
+    const neu = aendere(anfrage.result);
+    if (neu) os.put(neu); else os.delete(schluessel);
+    ok(neu);
+  };
+}));
 
 /** Alle Speicher auslesen: { store: [sätze] } */
 export async function allesLesen() {

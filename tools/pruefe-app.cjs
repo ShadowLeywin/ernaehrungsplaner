@@ -624,7 +624,8 @@ async function wochenLauf(browser) {
   await seite.getByRole('button', { name: 'Offene Posten teilen' }).click();
   await seite.locator('.hinweis', { hasText: 'Liste kopiert' }).waitFor();
   const kopie = await seite.evaluate(() => navigator.clipboard.readText());
-  pruefe('Offene Posten als Text', kopie.startsWith('Einkauf ') && kopie.includes('- Spülmittel') && kopie.split('\n').length === 3, kopie.replace(/\n/g, ' / '));
+  // Mit Überschrift je Gang (seit 06.12.2026): nur offene Posten, Erledigtes ohne leere Überschrift
+  pruefe('Offene Posten als Text, mit Überschrift je Gang', kopie.startsWith('Einkauf ') && kopie.includes('Hülsenfrüchte:\n- Testbohnen') && kopie.includes('Eigene Posten:\n- Spülmittel') && kopie.split('\n').filter((z) => z.startsWith('- ')).length === 2, kopie.replace(/\n/g, ' / '));
 
   // Zeitraum wählen: Monat summiert alle geplanten Tage des Monats, frei mit zwei Tagen, zu lang wird abgelehnt
   const wochenAdresse = await seite.evaluate(() => location.hash);
@@ -2442,6 +2443,48 @@ async function tagestypLauf(browser) {
   await kontext.close();
 }
 
+// Runde „Nichts geht verloren“: Rückkehr in die App, Tagwechsel, zwei Änderungen gleichzeitig
+async function rueckkehrLauf(browser) {
+  const { kontext, seite, fehler } = await neueSeite(browser);
+  const zurueck = () => seite.evaluate(() => document.dispatchEvent(new Event('visibilitychange')));
+  await seite.goto(`${URL_APP}#/heute`, { waitUntil: 'networkidle' });
+  await seite.locator('.slot').first().waitFor();
+  const heute = await seite.evaluate(() => document.documentElement.dataset.heuteAm);
+  // App über Nacht offen: „Heute“ war gestern gezeichnet → springt beim Zurückkehren auf den neuen Tag
+  await seite.evaluate(() => { document.documentElement.dataset.heuteAm = '2000-01-01'; });
+  await zurueck();
+  await seite.waitForFunction((h) => document.documentElement.dataset.heuteAm === h, heute, { timeout: 5000 });
+  // Gleiches mit offenem Blatt: nichts zerstören, nur ein Hinweis
+  await seite.getByRole('button', { name: 'Essen erfassen' }).click();
+  await seite.locator('dialog[open]').waitFor();
+  await seite.evaluate(() => { document.documentElement.dataset.heuteAm = '2000-01-01'; });
+  await zurueck();
+  await seite.locator('.hinweis', { hasText: 'Aktualisieren' }).waitFor({ timeout: 5000 });
+  const blattNochOffen = await seite.locator('dialog[open]').count();
+  await seite.keyboard.press('Escape');
+  // Halbes Rezept, kurz in eine andere App und zurück: Getipptes bleibt
+  await seite.goto(`${URL_APP}#/rezepte/neu`);
+  await seite.locator('#f-name').fill('Halbes Rezept');
+  await seite.evaluate(() => { document.documentElement.dataset.heuteAm = '2000-01-01'; });
+  await zurueck();
+  await seite.waitForTimeout(500);
+  const rezeptName = await seite.locator('#f-name').inputValue();
+  // Zwei Häkchen gleichzeitig am selben Tag: beide bleiben (vorher überschrieb das zweite das erste)
+  const genommen = await seite.evaluate(async () => {
+    const s = await import('./js/speicher.js');
+    const tag = '2030-01-01';
+    await Promise.all(['a', 'b', 'c'].map((id) => s.setzeSupplementGenommen(tag, id, true)));
+    const ergebnis = ((await s.holeTag(tag))?.supplements ?? []).sort().join(',');
+    await Promise.all(['a', 'b', 'c'].map((id) => s.setzeSupplementGenommen(tag, id, false)));
+    return { ergebnis, danach: (await s.holeTag(tag)) ?? null };
+  });
+  pruefe('Nichts geht verloren: Heute springt nach Mitternacht, offenes Blatt bleibt (Hinweis), Rezept-Entwurf bleibt, gleichzeitige Häkchen',
+    blattNochOffen === 1 && rezeptName === 'Halbes Rezept' && genommen.ergebnis === 'a,b,c' && genommen.danach === null,
+    `Tag ${heute}; Blatt offen ${blattNochOffen}; Rezeptname „${rezeptName}“; Häkchen ${genommen.ergebnis}, danach ${JSON.stringify(genommen.danach)}`);
+  pruefe('Rückkehr-Lauf ohne Konsolenfehler', fehler.length === 0, fehler.slice(0, 3).join(' | ') || '0 Fehler');
+  await kontext.close();
+}
+
 (async () => {
   if (BILDER) fs.mkdirSync(BILDER, { recursive: true });
   ({ SCHEMA_VERSION } = await import('../js/logik/schema.js'));
@@ -2469,6 +2512,7 @@ async function tagestypLauf(browser) {
     await prospektLauf(browser);
     await teilenLauf(browser);
     await zutatenLauf(browser);
+    await rueckkehrLauf(browser);
     await offlineLauf(browser);
     await dunkelLauf(browser);
   } catch (fehler) {
