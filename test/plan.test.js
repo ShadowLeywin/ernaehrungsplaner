@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
-import { alsEintraege, einkaufsliste, geplanteGerichte, listeAlsText, mengeText, naechsterFreierSlot } from '../js/logik/plan.js';
+import { alsEintraege, einkaufsliste, fuerText, geplanteGerichte, listeAlsText, mengeText, naechsterFreierSlot } from '../js/logik/plan.js';
 
 const REZEPT = {
   id: 'r1', name: 'Testeintopf', portionen: 4,
@@ -111,4 +111,29 @@ test('geplanteGerichte: Zutaten eines Gerichts als eine Zeile, Übernommenes und
   const g = geplanteGerichte(posten, 'mittag');
   assert.deepEqual(g.map((x) => [x.titel, x.posten.length, x.kcal]), [['Chili', 2, 300], ['Apfel', 1, 150]]);
   assert.deepEqual(geplanteGerichte(posten, 'frueh'), []);
+});
+
+test('einkaufsliste merkt, wofür eine Zutat gebraucht wird (Gericht und Tag)', () => {
+  const je100 = { kcal: 100 };
+  const posten = [
+    { datum: '2026-12-08', zutatId: 'feta', name: 'Feta', gramm: 50, je100, gericht: 'Salat' }, // Dienstag
+    { datum: '2026-12-10', zutatId: 'feta', name: 'Feta', gramm: 50, je100, gericht: 'Salat' }, // Donnerstag
+    { datum: '2026-12-09', zutatId: 'feta', name: 'Feta', gramm: 30, je100, gericht: 'Ofengemüse' }, // Mittwoch
+    { datum: '2026-12-09', zutatId: 'apfel', name: 'Apfel', gramm: 150, je100 },
+  ];
+  const liste = einkaufsliste(posten, new Map(), new Map());
+  const feta = liste.find((p) => p.schluessel === 'feta');
+  assert.equal(feta.gramm, 130);
+  assert.equal(fuerText(feta.fuer), 'für Salat (Di, Do), Ofengemüse (Mi)');
+  assert.equal(fuerText(liste.find((p) => p.schluessel === 'apfel').fuer), '');
+});
+
+test('fuerText bleibt kurz: höchstens zwei Gerichte und drei Tage', () => {
+  const fuer = [
+    { titel: 'A', tage: ['2026-12-07', '2026-12-08', '2026-12-09', '2026-12-10'] },
+    { titel: 'B', tage: ['2026-12-11'] },
+    { titel: 'C', tage: [] },
+    { titel: 'D', tage: [] },
+  ];
+  assert.equal(fuerText(fuer), 'für A (Mo, Di, Mi …), B (Fr), + 2 weitere');
 });

@@ -4,7 +4,7 @@
 
 import { aktuelleJeZutat, angebotText } from '../logik/angebote.js';
 import { formatTag, formatZeitraum, isoDatum, istGueltig, tageZwischen, verschiebe } from '../logik/datum.js';
-import { einkaufsliste, listeAlsText, mengeText } from '../logik/plan.js';
+import { einkaufsliste, fuerText, listeAlsText, mengeText } from '../logik/plan.js';
 import { APP_NAME } from '../logik/schema.js';
 import { euroText, listenPreis, preisId, preisText, pruefePreis, vergleicheMaerkte } from '../logik/preise.js';
 import { MAX_TAGE, freierZeitraum, monatUm, monatsName, verschiebeMonat, wocheUm, zeitraumSchluessel } from '../logik/zeitraum.js';
@@ -173,9 +173,12 @@ export async function zeigeEinkauf(wurzel, teile) {
   const kleinText = (p) => {
     const e = preisListe?.je.get(p.schluessel);
     const teile = [immerDa.has(p.schluessel) ? 'immer zu Hause' : null, markt ? mengeTextFuer(p) : null, p.marke];
+    // Wofür: ist etwas aus, sieht man, welches Essen betroffen ist (steht hinten, das Wichtigste zuerst)
+    const fuer = fuerText(p.fuer);
     if (e && e.betrag !== null) teile.push(preisText(e, { kurz: true }));
     if (!e || e.quelle !== 'angebot') teile.push(angebotHinweis(p.schluessel));
-    return teile.filter(Boolean).join(', ');
+    const text = teile.filter(Boolean).join(', ');
+    return [text, fuer].filter(Boolean).join(' · ');
   };
 
   const oeffnePreis = (p) => {

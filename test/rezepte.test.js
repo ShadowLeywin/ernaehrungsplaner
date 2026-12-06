@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
 import { runde } from '../js/logik/naehrwerte.js';
-import { pruefeRezept, rezeptAlsZutat, rezeptWerte } from '../js/logik/rezepte.js';
+import { kuechenGramm, pruefeRezept, rezeptAlsZutat, rezeptWerte, skaliereZutaten } from '../js/logik/rezepte.js';
 import { slotFuerUhrzeit } from '../js/logik/ziele.js';
 
 const REZEPT = {
@@ -85,4 +85,15 @@ test('slotFuerUhrzeit ordnet jede Stunde einem Slot zu', () => {
   assert.equal(slotFuerUhrzeit(16), 'nachmittagssnack');
   assert.equal(slotFuerUhrzeit(19), 'abend');
   assert.equal(slotFuerUhrzeit(23), 'abendsnack');
+});
+
+test('skaliereZutaten rechnet auf andere Portionen um, mit Küchen-Rundung', () => {
+  const rezept = { portionen: 4, zutaten: [{ name: 'Reis', gramm: 300 }, { name: 'Salz', gramm: 5 }, { name: 'Öl', gramm: 15 }] };
+  assert.deepEqual(skaliereZutaten(rezept, 2).map((z) => z.gramm), [150, 2.5, 7.5]);
+  assert.deepEqual(skaliereZutaten(rezept, 6).map((z) => z.gramm), [450, 7.5, 23]);
+  assert.deepEqual(skaliereZutaten(rezept, 4).map((z) => z.gramm), [300, 5, 15]);
+  assert.equal(rezept.zutaten[0].gramm, 300); // Rezept bleibt unverändert
+  assert.deepEqual(skaliereZutaten({ portionen: 0, zutaten: [{ gramm: 100 }] }, 3).map((z) => z.gramm), [100]);
+  assert.equal(kuechenGramm(9.94), 9.9);
+  assert.equal(kuechenGramm(10.4), 10);
 });

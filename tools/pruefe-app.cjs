@@ -2614,6 +2614,48 @@ async function abhakenLauf(browser) {
   await kontext.close();
 }
 
+// „Wofür?“ in der Einkaufsliste und Portionen umrechnen im Rezept
+async function wofuerLauf(browser) {
+  const { kontext, seite, fehler } = await neueSeite(browser);
+  await seite.goto(`${URL_APP}#/heute`, { waitUntil: 'networkidle' });
+  const rezeptId = await seite.evaluate(async () => {
+    const s = await import('./js/speicher.js');
+    const d = new Date();
+    const iso = (t) => { const x = new Date(d); x.setDate(x.getDate() + t); return `${x.getFullYear()}-${String(x.getMonth() + 1).padStart(2, '0')}-${String(x.getDate()).padStart(2, '0')}`; };
+    const je100 = { kcal: 250, protein: 15, kh: 2, fett: 20 };
+    await s.speicherePlan({ datum: iso(0), slot: 'mittag', zutatId: 'basis:feta', name: 'Testfeta', gramm: 50, je100, gericht: 'Bauernsalat' });
+    const r = await s.speichereRezept({ name: 'Testcurry', portionen: 4, zutaten: [
+      { zutatId: 'basis:reis', name: 'Testreis', marke: '', gramm: 300, je100: { kcal: 350, protein: 7, kh: 78, fett: 1 } },
+      { zutatId: 'basis:salz', name: 'Testsalz', marke: '', gramm: 5, je100: { kcal: 0 } },
+    ], schritte: [] });
+    return r.id;
+  });
+  await seite.goto(`${URL_APP}#/einkauf`);
+  const feta = seite.locator('.haken', { hasText: 'Testfeta' });
+  await feta.waitFor();
+  const fetaText = (await feta.innerText()).replace(/\s+/g, ' ');
+  await seite.goto(`${URL_APP}#/rezepte/${rezeptId}`);
+  await seite.locator('#portionen-stand').waitFor();
+  const vorher = await seite.locator('#rezept-zutaten').innerText();
+  await seite.getByRole('button', { name: 'Eine Portion weniger' }).click();
+  await seite.getByRole('button', { name: 'Eine Portion weniger' }).click();
+  await seite.locator('#portionen-stand', { hasText: '2 Portionen' }).waitFor();
+  const halb = (await seite.locator('#rezept-zutaten').innerText()).replace(/\s+/g, ' ');
+  await seite.setViewportSize({ width: 320, height: 640 });
+  await seite.locator('#portionen-stand').scrollIntoViewIfNeeded();
+  await bild(seite, '62-portionen', false);
+  const rollt = await seite.evaluate(() => document.documentElement.scrollWidth > 320);
+  await seite.setViewportSize(devices['Galaxy S9+'].viewport);
+  await seite.getByRole('button', { name: 'Wie im Rezept' }).click();
+  await seite.locator('#portionen-stand', { hasText: '4 Portionen' }).waitFor();
+  const gespeichert = await seite.evaluate(async (id) => (await (await import('./js/speicher.js')).alleRezepte()).find((r) => r.id === id).zutaten.map((z) => z.gramm).join(','), rezeptId);
+  pruefe('Einkaufsliste „Wofür?“; Rezept: Portionen umrechnen, Rezept bleibt gespeichert wie es war; 320 px',
+    /für Bauernsalat \((Mo|Di|Mi|Do|Fr|Sa|So)\)/.test(fetaText) && /300 g/.test(vorher) && /Testreis 150 g/.test(halb) && /Testsalz 2,5 g/.test(halb) && gespeichert === '300,5' && !rollt,
+    `Feta „${fetaText}“; 2 Portionen: ${halb}; gespeichert ${gespeichert}; rollt ${rollt}`);
+  pruefe('Wofür-Lauf ohne Konsolenfehler', fehler.length === 0, fehler.slice(0, 3).join(' | ') || '0 Fehler');
+  await kontext.close();
+}
+
 (async () => {
   if (BILDER) fs.mkdirSync(BILDER, { recursive: true });
   ({ SCHEMA_VERSION } = await import('../js/logik/schema.js'));
@@ -2644,6 +2686,7 @@ async function abhakenLauf(browser) {
     await rueckkehrLauf(browser);
     await werteLauf(browser);
     await abhakenLauf(browser);
+    await wofuerLauf(browser);
     await offlineLauf(browser);
     await dunkelLauf(browser);
   } catch (fehler) {

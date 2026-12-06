@@ -1,6 +1,7 @@
 // Wochenplan und Einkaufsliste. Reine Funktionen.
 // Ein Plan-Posten sieht aus wie ein Tagebuch-Eintrag (datum, slot, zutatId, name, gramm, je100), ist aber nur vorgemerkt.
 
+import { WOCHENTAGE, wochentagIndex } from './datum.js';
 import { summeEintraege } from './naehrwerte.js';
 import { rezeptWerte } from './rezepte.js';
 import { SLOTS } from './ziele.js';
@@ -42,11 +43,18 @@ export function geplanteGerichte(posten, slotId) {
  */
 export function einkaufsliste(posten, rezepte, zutaten) {
   const summe = new Map();
-  const merke = (zutatId, name, marke, gramm) => {
+  // herkunft: Gericht (Rezept oder importiertes Gericht) und Tag, für „Wofür?“ in der Liste
+  const herkunft = new Map();
+  const merke = (zutatId, name, marke, gramm, gericht, datum) => {
     if (!(gramm > 0)) return;
     const alt = summe.get(zutatId);
     if (alt) alt.gramm += gramm;
     else summe.set(zutatId, { schluessel: zutatId, name, marke: marke ?? '', gramm });
+    if (!gericht) return;
+    if (!herkunft.has(zutatId)) herkunft.set(zutatId, new Map());
+    const tage = herkunft.get(zutatId);
+    if (!tage.has(gericht)) tage.set(gericht, new Set());
+    if (datum) tage.get(gericht).add(datum);
   };
 
   for (const p of posten) {
@@ -55,12 +63,15 @@ export function einkaufsliste(posten, rezepte, zutaten) {
     const gesamt = rezept ? rezeptWerte(rezept).fertigGramm : 0;
     if (rezept && gesamt > 0) {
       const faktor = p.gramm / gesamt;
-      for (const z of rezept.zutaten) merke(z.zutatId, z.name, z.marke, z.gramm * faktor);
+      for (const z of rezept.zutaten) merke(z.zutatId, z.name, z.marke, z.gramm * faktor, rezept.name, p.datum);
     } else {
       // Zutat direkt geplant, oder das Rezept gibt es nicht mehr: dann steht der Posten als Ganzes auf der Liste
-      merke(p.zutatId, p.name, p.marke, p.gramm);
+      merke(p.zutatId, p.name, p.marke, p.gramm, p.gericht, p.datum);
     }
   }
+  const fuerVon = (zutatId) => [...(herkunft.get(zutatId) ?? new Map())]
+    .map(([titel, tage]) => ({ titel, tage: [...tage].sort() }))
+    .sort((a, b) => String(a.tage[0] ?? '').localeCompare(String(b.tage[0] ?? '')) || a.titel.localeCompare(b.titel, 'de'));
 
   const rang = new Map(KATEGORIEN.map((k, i) => [k.id, i]));
   return [...summe.values()]
@@ -69,12 +80,27 @@ export function einkaufsliste(posten, rezepte, zutaten) {
       const stueck = zutat?.portionen?.find((x) => x.name === 'Stück');
       return {
         ...posten_,
+        fuer: fuerVon(posten_.schluessel),
         kategorie: rang.has(zutat?.kategorie) ? zutat.kategorie : 'sonstiges',
         // Äpfel kauft man in Stück, nicht in Gramm: aufgerundet als Orientierung
         stueck: stueck ? Math.ceil(posten_.gramm / stueck.gramm - 0.05) : null,
       };
     })
     .sort((a, b) => rang.get(a.kategorie) - rang.get(b.kategorie) || a.name.localeCompare(b.name, 'de'));
+}
+
+/**
+ * „für Chili (Di, Do), Salat (Mi)“: wofür eine Zutat gebraucht wird. Kurz gehalten, auch bei einem Monat:
+ * höchstens zwei Gerichte mit je drei Tagen, der Rest als „+ n weitere“. Leer, wenn nichts bekannt ist.
+ */
+export function fuerText(fuer = []) {
+  if (!fuer.length) return '';
+  const kurz = (iso) => WOCHENTAGE[wochentagIndex(iso)].slice(0, 2);
+  const teile = fuer.slice(0, 2).map((f) => (f.tage.length
+    ? `${f.titel} (${f.tage.slice(0, 3).map(kurz).join(', ')}${f.tage.length > 3 ? ' …' : ''})`
+    : f.titel));
+  const rest = fuer.length - 2;
+  return `für ${teile.join(', ')}${rest > 0 ? `, + ${rest} weitere` : ''}`;
 }
 
 /** Mengenangabe für die Liste: ab 1 kg in Kilogramm, darunter gerundet auf 5 g */
