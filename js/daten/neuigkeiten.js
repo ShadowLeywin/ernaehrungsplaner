@@ -14,6 +14,8 @@ export const NEUIGKEITEN = [
       'Wasser zählt an Ort und Stelle: Ein halb getippter Supplement-Name bleibt stehen, und „Rückgängig“ nimmt genau den richtigen Schluck zurück, auch nach weiteren Tipps.',
       'Körpermaße korrigieren: Im Blatt einen früheren Wert antippen und ändern. Feld leeren und speichern löscht den Wert, mit Rückgängig.',
       'Backup einspielen: Vorher speichert Elan deine jetzigen Daten als eigene Datei („vor-einspielen“), damit du zurück kannst. Die Rückfrage nennt jetzt auch Märkte, Preise und Einkaufshäkchen, und ein Backup kurz nach Mitternacht zeigt den richtigen Tag.',
+      'Geplantes steht blass in seiner Mahlzeit, ein Gericht aus dem Plan-Import als eine Zeile. „Gegessen“ trägt alle Zutaten auf einmal ein, mit Rückgängig. Auch „Übernehmen“ oben lässt sich jetzt rückgängig machen.',
+      'Supplements: „Alle genommen“ hakt alles mit einem Tipp ab, ab zwei offenen.',
     ],
   },
   {

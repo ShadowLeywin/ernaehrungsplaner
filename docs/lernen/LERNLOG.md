@@ -538,3 +538,10 @@ Ein Eintrag pro Runde, höchstens 8 Zeilen. Keine persönlichen Gesundheitsdaten
 - **Befund der Gegenrede:** Das Backup selbst war immer vollständig (`erstelleBackup` nimmt alle `STORES`); nur die Anzeige der Zähler war eine feste Liste.
 - **Befehle:** `npm test` (280) · `node tools/pruefe-app.cjs` (201).
 - **Fehler:** `const vorher` war im Test schon belegt (SyntaxError beim Start): umbenannt.
+
+## Session 18, Runde 4: Abhaken (06.12.2026)
+
+- **Gebaut:** `geplanteGerichte` in `js/logik/plan.js` (Zutaten mit gleichem `gericht` als eine Zeile); `db.schreibe` (mehrere Speicher, eine Transaktion); `speicher.uebernehmePlan` liefert die Rückgängig-Funktion gleich mit; `setzeSupplementListe` für „Alle genommen“.
+- **Entscheidung:** Kein Feld `planId` am Eintrag und keine Schema-Version 10: Rückgängig kennt die neuen Kennungen aus dem Aufruf. Grenze: Wer einen übernommenen Eintrag später von Hand löscht, setzt den Plan-Posten nicht zurück (wie bisher beim Banner).
+- **Befehle:** `npm test` (281) · `node tools/pruefe-app.cjs` (204, neu `abhakenLauf`).
+- **Fehler:** Bei 320 px schob sich „geplant“ in die kcal-Spalte: kcal in die kleine Zeile unter dem Namen, Knopf etwas schmaler. Erst das Bild zeigte es, der Test „rollt nicht“ war grün.

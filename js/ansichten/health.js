@@ -155,7 +155,31 @@ export function supplementKarte(datum, supplements, tag) {
   const genommen = new Set(tag?.supplements ?? []);
   const sortiert = [...supplements].sort((a, b) => a.name.localeCompare(b.name, 'de'));
   const stand = el('span', { class: 'klein', id: 'supplement-stand' });
-  const zeigeStand = () => { stand.textContent = sortiert.length ? `${sortiert.filter((s) => genommen.has(s.id)).length} von ${sortiert.length}` : ''; };
+  let alleKnopf = null;
+  const zeigeStand = () => {
+    stand.textContent = sortiert.length ? `${sortiert.filter((s) => genommen.has(s.id)).length} von ${sortiert.length}` : '';
+    // Erst ab zwei offenen lohnt der Knopf
+    if (alleKnopf) alleKnopf.hidden = sortiert.filter((s) => !genommen.has(s.id)).length < 2;
+  };
+  // „Alle genommen“: ein Tipp statt fünf, an Ort und Stelle (kein Neuzeichnen), mit Rückgängig
+  const haken = new Map();
+  const setzeHaken = (ids) => {
+    genommen.clear();
+    for (const id of ids) genommen.add(id);
+    for (const [id, feld] of haken) { feld.checked = genommen.has(id); feld.closest('.haken')?.classList.toggle('erledigt', feld.checked); }
+    zeigeStand();
+  };
+  alleKnopf = el('button', {
+    type: 'button', class: 'knopf leise klein alle-genommen',
+    onclick: async () => {
+      const vorher = [...genommen];
+      const alle = sortiert.map((s) => s.id);
+      await speicher.setzeSupplementListe(datum, alle);
+      tippGefuehl();
+      setzeHaken(alle);
+      hinweis('Alle Supplements abgehakt.', { aktion: 'Rückgängig', beiAktion: async () => { await speicher.setzeSupplementListe(datum, vorher); setzeHaken(vorher); } });
+    },
+  }, 'Alle genommen');
   const nameFeld = el('input', { id: 'f-supplement-name', 'aria-label': 'Name des Supplements', placeholder: 'Neues Supplement', maxlength: 60, autocomplete: 'off' });
   const dosisFeld = el('input', { id: 'f-supplement-dosis', 'aria-label': 'Dosis', placeholder: 'Dosis', maxlength: 40, autocomplete: 'off' });
   zeigeStand();
@@ -163,7 +187,7 @@ export function supplementKarte(datum, supplements, tag) {
     el('div', { class: 'wasser-kopf' }, el('h2', { class: 'kartentitel' }, 'Supplements'), stand),
     sortiert.length ? el('ul', { class: 'zeilen' }, sortiert.map((s) => el('li', { class: genommen.has(s.id) ? 'haken erledigt' : 'haken' },
       el('label', {},
-        el('input', {
+        haken.set(s.id, el('input', {
           type: 'checkbox', checked: genommen.has(s.id) ? true : null,
           onchange: async (e) => {
             if (e.target.checked) tippGefuehl();
@@ -172,7 +196,7 @@ export function supplementKarte(datum, supplements, tag) {
             await speicher.setzeSupplementGenommen(datum, s.id, e.target.checked);
             zeigeStand();
           },
-        }),
+        })).get(s.id),
         el('span', { class: 'zeile-name' }, s.name, s.dosis ? el('small', {}, s.dosis) : null)),
       el('button', {
         type: 'button', class: 'rund', 'aria-label': `${s.name} aus der Liste entfernen`,
@@ -182,6 +206,7 @@ export function supplementKarte(datum, supplements, tag) {
           neuZeichnen();
         },
       }, icon('zu', 20))))) : el('p', { class: 'leer' }, 'Lege an, was du täglich nimmst. Dann hakst du es hier ab.'),
+    sortiert.length >= 2 ? alleKnopf : null,
     el('form', {
       class: 'zusatz zweifach',
       onsubmit: async (e) => {

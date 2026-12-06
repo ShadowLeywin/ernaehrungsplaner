@@ -18,6 +18,23 @@ export function alsEintraege(posten) {
 }
 
 /**
+ * Offene Plan-Posten einer Mahlzeit als Gerichte: Zutaten aus demselben Gericht (Plan-Import, Feld gericht)
+ * bilden eine Zeile, alles andere steht einzeln. Reihenfolge wie geplant.
+ * Liefert [{ titel, posten, kcal }].
+ */
+export function geplanteGerichte(posten, slotId) {
+  const gruppen = new Map();
+  const offen = posten.filter((p) => !p.uebernommen && p.slot === slotId)
+    .sort((a, b) => String(a.erstellt ?? '').localeCompare(String(b.erstellt ?? '')));
+  for (const p of offen) {
+    const schluessel = p.gericht ? `g:${p.gericht}` : `p:${p.id}`;
+    if (!gruppen.has(schluessel)) gruppen.set(schluessel, { titel: p.gericht ?? p.name, posten: [] });
+    gruppen.get(schluessel).posten.push(p);
+  }
+  return [...gruppen.values()].map((g) => ({ ...g, kcal: Math.round(summeEintraege(g.posten).kcal ?? 0) }));
+}
+
+/**
  * Einkaufsliste aus den Plan-Posten einer Woche.
  * Rezepte werden in ihre Zutaten aufgelöst und auf die geplante Menge umgerechnet,
  * gleiche Zutaten zusammengezählt. rezepte und zutaten sind Maps nach id.

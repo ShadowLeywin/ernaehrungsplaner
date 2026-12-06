@@ -5,7 +5,7 @@ import { formatKurz, formatLang, isoDatum, istGueltig, relativ, verschiebe } fro
 import { MAKROS, NAEHRSTOFFE, fuerMenge, luecken, summeEintraege } from '../logik/naehrwerte.js';
 import { fuellRadius, segmente, sektorPfad } from '../logik/scheibe.js';
 import { APP_NAME } from '../logik/schema.js';
-import { alsEintraege } from '../logik/plan.js';
+import { geplanteGerichte } from '../logik/plan.js';
 import { prozent } from '../logik/referenz.js';
 import { kopiereEintraege, wochenSchnitt, wochenTage } from '../logik/woche.js';
 import { bereinigeWasserMengen } from '../logik/gesundheit.js';
@@ -60,6 +60,7 @@ export async function zeigeHeute(wurzel, [parameter]) {
       eintraege.length === 0 && !plan.some((p) => !p.uebernommen) ? el('p', { class: 'leer' }, 'Noch nichts eingetragen. Tippe bei einer Mahlzeit auf das Plus.') : null,
       el('div', { class: 'slots' }, slots.map((slot) => slotBereich({
         slot, datum, eintraege: imSlot(eintraege, slot), vortag: imSlot(vortag, slot), kcal: kcalJeSlot[slot.id], zielKcal: ziel.kcal * slot.anteil,
+        geplant: geplanteGerichte(plan, slot.id),
       })))),
     // Alles, was man am Tag einträgt, an einem Ort: erst Essen, dann Körperwerte und Supplements
     tageswerteKarte({ datum, messungen: wasserHeute, ziele: gesundheit, mengen: wasserMengen }),
@@ -142,11 +143,8 @@ function tagestypWahl(datum, typ, lautPlan, tag) {
 function geplantHinweis(offen, datum) {
   if (!offen.length) return null;
   const uebernehmen = async () => {
-    for (const p of offen) {
-      await speicher.speichereEintrag(alsEintraege([p])[0]);
-      await speicher.speicherePlan({ ...p, uebernommen: true });
-    }
-    hinweis('Aus dem Wochenplan übernommen.');
+    const zurueck = await speicher.uebernehmePlan(offen);
+    hinweis('Aus dem Wochenplan übernommen.', { aktion: 'Rückgängig', beiAktion: async () => { await zurueck(); neuZeichnen(); } });
     neuZeichnen();
   };
   return el('div', { class: 'merkzettel geplant' },
@@ -371,7 +369,21 @@ function alleNaehrwerte(eintraege, wochenEintraege, woche, referenz) {
 
 export const SLOT_EMOJI = { fruehstueck: '☕', morgensnack: '🍎', mittag: '🍝', nachmittagssnack: '🍌', abend: '🥗', abendsnack: '🥛' };
 
-function slotBereich({ slot, datum, eintraege, vortag, kcal, zielKcal }) {
+/** Ein geplantes Gericht in seiner Mahlzeit: ein Tipp trägt alle Zutaten ein (mit Rückgängig). */
+function geplantZeile(g) {
+  const gegessen = async () => {
+    const zurueck = await speicher.uebernehmePlan(g.posten);
+    tippGefuehl();
+    hinweis(`${g.titel} eingetragen.`, { aktion: 'Rückgängig', beiAktion: async () => { await zurueck(); neuZeichnen(); } });
+    neuZeichnen();
+  };
+  return el('li', { class: 'geplant-zeile' },
+    // kcal in der kleinen Zeile: bei 320 px bleibt dem Namen neben „Gegessen“ genug Platz
+    el('span', { class: 'eintrag-name' }, g.titel, el('small', {}, [`geplant, ${zahl(g.kcal)} kcal`, g.posten.length > 1 ? `, ${g.posten.length} Zutaten` : ''].join(''))),
+    el('button', { type: 'button', class: 'chip gegessen', 'aria-label': `${g.titel} gegessen`, onclick: gegessen }, icon('haken', 16), 'Gegessen'));
+}
+
+function slotBereich({ slot, datum, eintraege, vortag, kcal, zielKcal, geplant = [] }) {
   const stand = zielKcal > 0 ? `${zahl(kcal)} von ${zahl(zielKcal)} kcal` : `${zahl(kcal)} kcal`;
   const wieVortag = async () => {
     for (const eintrag of kopiereEintraege(vortag, datum)) await speicher.speichereEintrag(eintrag);
@@ -395,8 +407,10 @@ function slotBereich({ slot, datum, eintraege, vortag, kcal, zielKcal }) {
         el('span', { class: 'eintrag-kcal' }, `${zahl(fuerMenge(e.je100, e.gramm).kcal ?? 0)} kcal`))))) : null,
     // Wer morgens oft dasselbe isst: einmal merken, dann mit einem Tipp beim Plus eintragen
     eintraege.length ? el('button', { type: 'button', class: 'textlink als-vorlage', onclick: () => merkeAlsVorlage({ eintraege, slotName: slot.name }) }, 'Als Mahlzeit merken') : null,
-    // Viele essen morgens dasselbe: ein Tipp statt mehrerer Suchen
-    !eintraege.length && vortag.length ? el('button', { type: 'button', class: 'chip wie-vortag', onclick: wieVortag },
+    // Geplantes steht blass in seiner Mahlzeit und wird mit einem Tipp zum Eintrag
+    geplant.length ? el('ul', { class: 'eintraege geplant-liste', 'aria-label': `Geplant für ${slot.name}` }, geplant.map(geplantZeile)) : null,
+    // Viele essen morgens dasselbe: ein Tipp statt mehrerer Suchen (nicht, wenn schon etwas geplant ist)
+    !eintraege.length && !geplant.length && vortag.length ? el('button', { type: 'button', class: 'chip wie-vortag', onclick: wieVortag },
       `Wie am Vortag: ${eintraegeText(vortag.length)}, ${zahl(summeEintraege(vortag).kcal ?? 0)} kcal`) : null);
 }
 

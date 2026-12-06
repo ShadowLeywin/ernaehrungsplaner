@@ -115,6 +115,16 @@ export const imBereich = (store, index, von, bis) => tx(store, 'readonly', (t) =
 export const speichere = (store, satz) => tx(store, 'readwrite', (t) => { t.objectStore(store).put(satz); return satz; });
 export const loesche = (store, schluessel) => tx(store, 'readwrite', (t) => { t.objectStore(store).delete(schluessel); });
 /**
+ * Mehrere Schreibaufträge über mehrere Speicher in EINER Transaktion: alles oder nichts.
+ * auftraege: [{ store, satz }] zum Speichern, [{ store, loesche: schluessel }] zum Löschen.
+ */
+export const schreibe = (auftraege) => tx([...new Set(auftraege.map((a) => a.store))], 'readwrite', (t) => {
+  for (const a of auftraege) {
+    const os = t.objectStore(a.store);
+    if ('loesche' in a) os.delete(a.loesche); else os.put(a.satz);
+  }
+});
+/**
  * Satz lesen, ändern, schreiben in EINER Transaktion: zwei schnelle Änderungen am selben Satz
  * (zwei Häkchen, Abgleich während des Tippens) überschreiben sich so nicht gegenseitig.
  * aendere(satz | undefined) muss synchron sein (ein await würde die Transaktion beenden)

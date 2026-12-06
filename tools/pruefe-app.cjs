@@ -2557,6 +2557,54 @@ async function werteLauf(browser) {
   await kontext.close();
 }
 
+// Runde „Abhaken“: Supplements alle auf einmal, geplantes Gericht in der Mahlzeit als gegessen
+async function abhakenLauf(browser) {
+  const { kontext, seite, fehler } = await neueSeite(browser);
+  await seite.goto(`${URL_APP}#/heute`, { waitUntil: 'networkidle' });
+  await seite.evaluate(async () => {
+    const s = await import('./js/speicher.js');
+    const d = new Date();
+    const heute = `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`;
+    for (const name of ['Testvitamin', 'Testmagnesium', 'Testzink']) await s.speichereSupplement({ name, dosis: '' });
+    const je100 = { kcal: 100, protein: 5, kh: 10, fett: 2 };
+    await s.speicherePlan({ datum: heute, slot: 'mittag', zutatId: 'basis:reis', name: 'Reis', gramm: 100, je100, gericht: 'Testchili', erstellt: '2026-01-01T00:00:01Z' });
+    await s.speicherePlan({ datum: heute, slot: 'mittag', zutatId: 'basis:kidneybohnen', name: 'Bohnen', gramm: 200, je100, gericht: 'Testchili', erstellt: '2026-01-01T00:00:02Z' });
+    await s.speicherePlan({ datum: heute, slot: 'mittag', zutatId: 'basis:apfel', name: 'Apfel', gramm: 150, je100, erstellt: '2026-01-01T00:00:03Z' });
+  });
+  await seite.reload({ waitUntil: 'networkidle' });
+  await seite.locator('#slot-mittag .geplant-zeile').first().waitFor();
+  // Supplements
+  await seite.locator('#f-supplement-name').fill('Noch nicht fertig');
+  await seite.getByRole('button', { name: 'Alle genommen' }).click();
+  await seite.locator('#supplement-stand', { hasText: '3 von 3' }).waitFor();
+  const knopfWeg = await seite.getByRole('button', { name: 'Alle genommen' }).isHidden();
+  const getippt = await seite.locator('#f-supplement-name').inputValue();
+  await seite.locator('.hinweis').getByRole('button', { name: 'Rückgängig' }).click();
+  await seite.locator('#supplement-stand', { hasText: '0 von 3' }).waitFor();
+  pruefe('Supplements: „Alle genommen“ hakt alles ab, an Ort und Stelle, mit Rückgängig',
+    knopfWeg && getippt === 'Noch nicht fertig', `Knopf danach versteckt ${knopfWeg}; Feld „${getippt}“; nach Rückgängig ${await seite.locator('#supplement-stand').innerText()}`);
+  // Geplantes Gericht
+  const zeilenVorher = await seite.locator('#slot-mittag .geplant-zeile').allInnerTexts();
+  await seite.setViewportSize({ width: 320, height: 640 });
+  await seite.locator('#slot-mittag').scrollIntoViewIfNeeded();
+  await bild(seite, '61-geplant-in-mahlzeit', false);
+  const rollt = await seite.evaluate(() => document.documentElement.scrollWidth > 320);
+  await seite.setViewportSize(devices['Galaxy S9+'].viewport);
+  await seite.getByRole('button', { name: 'Testchili gegessen' }).click();
+  await seite.locator('.hinweis', { hasText: 'Testchili eingetragen' }).waitFor();
+  await seite.locator('#slot-mittag .eintrag').nth(1).waitFor();
+  const nachher = { eintraege: await seite.locator('#slot-mittag .eintrag').count(), geplant: await seite.locator('#slot-mittag .geplant-zeile').count() };
+  await seite.locator('.hinweis').getByRole('button', { name: 'Rückgängig' }).click();
+  await seite.locator('#slot-mittag .eintrag').first().waitFor({ state: 'detached' });
+  const zurueck = { eintraege: await seite.locator('#slot-mittag .eintrag').count(), geplant: await seite.locator('#slot-mittag .geplant-zeile').count() };
+  pruefe('Geplantes Gericht in der Mahlzeit: eine Zeile je Gericht, „Gegessen“ trägt alle Zutaten ein, Rückgängig stellt den Plan wieder her; 320 px',
+    zeilenVorher.length === 2 && /Testchili/.test(zeilenVorher[0]) && /300 kcal, 2 Zutaten/.test(zeilenVorher[0])
+      && nachher.eintraege === 2 && nachher.geplant === 1 && zurueck.eintraege === 0 && zurueck.geplant === 2 && !rollt,
+    `vorher ${zeilenVorher.map((z) => z.replace(/\s+/g, ' ')).join(' | ')}; nach „Gegessen“ ${JSON.stringify(nachher)}; nach Rückgängig ${JSON.stringify(zurueck)}; rollt ${rollt}`);
+  pruefe('Abhaken-Lauf ohne Konsolenfehler', fehler.length === 0, fehler.slice(0, 3).join(' | ') || '0 Fehler');
+  await kontext.close();
+}
+
 (async () => {
   if (BILDER) fs.mkdirSync(BILDER, { recursive: true });
   ({ SCHEMA_VERSION } = await import('../js/logik/schema.js'));
@@ -2586,6 +2634,7 @@ async function werteLauf(browser) {
     await zutatenLauf(browser);
     await rueckkehrLauf(browser);
     await werteLauf(browser);
+    await abhakenLauf(browser);
     await offlineLauf(browser);
     await dunkelLauf(browser);
   } catch (fehler) {

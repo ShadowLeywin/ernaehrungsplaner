@@ -4,6 +4,7 @@ import * as db from './db.js';
 import { erstelleBackup } from './logik/backup.js';
 import { bereinigeGesundheit, messungId } from './logik/gesundheit.js';
 import { bereinigeGruppe, werteFuer } from './logik/referenz.js';
+import { alsEintraege } from './logik/plan.js';
 import { rezeptAlsZutat } from './logik/rezepte.js';
 import { bereinigeWoche, bereinigeZiele, setzeTagestypen, slotsMitAnteilen } from './logik/ziele.js';
 import { bereinigeFavoriten, mitExtraPortionen } from './logik/zutatenbank.js';
@@ -114,6 +115,22 @@ export const planAm = (datum) => db.nachIndex('plan', 'datum', datum);
 export const planZwischen = (von, bis) => db.imBereich('plan', 'datum', von, bis);
 export const speicherePlan = (posten) => db.speichere('plan', { ...posten, id: posten.id ?? crypto.randomUUID(), erstellt: posten.erstellt ?? new Date().toISOString() });
 export const loeschePlan = (id) => db.loesche('plan', id);
+/**
+ * Geplantes als gegessen übernehmen: Einträge anlegen und Plan-Posten markieren in EINER Transaktion
+ * (nie „eingetragen, aber im Plan noch offen“). Liefert die Funktion zum Rückgängigmachen.
+ */
+export async function uebernehmePlan(posten) {
+  const jetzt = new Date().toISOString();
+  const eintraege = alsEintraege(posten).map((e) => ({ ...e, id: crypto.randomUUID(), erstellt: jetzt }));
+  await db.schreibe([
+    ...eintraege.map((satz) => ({ store: 'eintraege', satz })),
+    ...posten.map((p) => ({ store: 'plan', satz: { ...p, uebernommen: true } })),
+  ]);
+  return () => db.schreibe([
+    ...eintraege.map((e) => ({ store: 'eintraege', loesche: e.id })),
+    ...posten.map((p) => ({ store: 'plan', satz: { ...p, uebernommen: false } })),
+  ]);
+}
 
 /** Häkchen und eigene Posten einer Woche; woche ist das Datum des Montags. */
 /** Häkchen und eigene Posten der Liste eines Zeitraums; schluessel aus zeitraumSchluessel() */
@@ -162,6 +179,12 @@ export const setzeTagestyp = (datum, tagestyp) => aendereTag(datum, (tag) => {
 export const setzeTagestypAusTraining = (datum, tagestyp) => aendereTag(datum, (tag) => {
   tag.tagestyp = tagestyp;
   tag.tagestypQuelle = 'healthconnect';
+});
+
+/** Abgehakte Supplements eines Tages auf genau diese Liste setzen („Alle genommen“ und Rückgängig) */
+export const setzeSupplementListe = (datum, ids) => aendereTag(datum, (tag) => {
+  if (ids.length) tag.supplements = [...new Set(ids)];
+  else delete tag.supplements;
 });
 
 /** Ein Supplement für einen Tag abhaken oder das Häkchen entfernen */
