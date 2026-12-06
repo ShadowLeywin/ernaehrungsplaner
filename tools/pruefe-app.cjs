@@ -603,7 +603,7 @@ async function wochenLauf(browser) {
   await plane(andererTag, 'apfel', null, 170);
   const tagHeute = seite.locator('.plantag.heute');
   const slotsGeplant = await tagHeute.locator('.eintrag small').allInnerTexts();
-  pruefe('Mahlzeiten einplanen, der nächste freie Slot wird vorgeschlagen', (await seite.locator('.plantag .eintrag').count()) === 4 && slotsGeplant.join() === 'Frühstück,Morgensnack',
+  pruefe('Mahlzeiten einplanen, der nächste freie Slot wird vorgeschlagen', (await seite.locator('.plantag .eintrag').count()) === 4 && slotsGeplant.map((t) => t.split(', ')[0]).join() === 'Frühstück,Morgensnack',
     `${await tagHeute.locator('.slot-stand').innerText()}; Slots: ${slotsGeplant.join(', ')}`);
   await bild(seite, '11-woche');
 
@@ -681,7 +681,9 @@ async function wochenLauf(browser) {
   pruefe('Geplantes ins Tagebuch übernehmen (aus „Heute“ und aus der Woche)', imTagebuch === 2 && erledigt === 2 && (await seite.locator('.geplant').count()) === 0 && (await andere.locator('.eintrag.erledigt').count()) === 2,
     `„${merk}“ → ${imTagebuch} Einträge heute, im Plan als erledigt markiert`);
 
+  // Seit 06.12.2026 öffnet die Zeile das Gericht-Blatt; der Teil darin führt zum Bearbeiten
   await seite.locator('.plantag.heute .eintrag').first().click();
+  await seite.locator('.gericht-blatt .eintrag').first().click();
   await seite.getByRole('button', { name: 'Löschen' }).click();
   await seite.locator('.hinweis', { hasText: 'Aus dem Plan entfernt' }).waitFor();
   await seite.getByRole('link', { name: 'Eine Woche weiter' }).click();
@@ -2614,6 +2616,126 @@ async function abhakenLauf(browser) {
   await kontext.close();
 }
 
+// „Wofür?“ in der Einkaufsliste und Portionen umrechnen im Rezept
+async function wofuerLauf(browser) {
+  const { kontext, seite, fehler } = await neueSeite(browser);
+  await seite.goto(`${URL_APP}#/heute`, { waitUntil: 'networkidle' });
+  const rezeptId = await seite.evaluate(async () => {
+    const s = await import('./js/speicher.js');
+    const d = new Date();
+    const iso = (t) => { const x = new Date(d); x.setDate(x.getDate() + t); return `${x.getFullYear()}-${String(x.getMonth() + 1).padStart(2, '0')}-${String(x.getDate()).padStart(2, '0')}`; };
+    const je100 = { kcal: 250, protein: 15, kh: 2, fett: 20 };
+    await s.speicherePlan({ datum: iso(0), slot: 'mittag', zutatId: 'basis:feta', name: 'Testfeta', gramm: 50, je100, gericht: 'Bauernsalat' });
+    const r = await s.speichereRezept({ name: 'Testcurry', portionen: 4, zutaten: [
+      { zutatId: 'basis:reis', name: 'Testreis', marke: '', gramm: 300, je100: { kcal: 350, protein: 7, kh: 78, fett: 1 } },
+      { zutatId: 'basis:salz', name: 'Testsalz', marke: '', gramm: 5, je100: { kcal: 0 } },
+    ], schritte: [] });
+    return r.id;
+  });
+  await seite.goto(`${URL_APP}#/einkauf`);
+  const feta = seite.locator('.haken', { hasText: 'Testfeta' });
+  await feta.waitFor();
+  const fetaText = (await feta.innerText()).replace(/\s+/g, ' ');
+  await seite.goto(`${URL_APP}#/rezepte/${rezeptId}`);
+  await seite.locator('#portionen-stand').waitFor();
+  const vorher = await seite.locator('#rezept-zutaten').innerText();
+  await seite.getByRole('button', { name: 'Eine Portion weniger' }).click();
+  await seite.getByRole('button', { name: 'Eine Portion weniger' }).click();
+  await seite.locator('#portionen-stand', { hasText: '2 Portionen' }).waitFor();
+  const halb = (await seite.locator('#rezept-zutaten').innerText()).replace(/\s+/g, ' ');
+  await seite.setViewportSize({ width: 320, height: 640 });
+  await seite.locator('#portionen-stand').scrollIntoViewIfNeeded();
+  await bild(seite, '62-portionen', false);
+  const rollt = await seite.evaluate(() => document.documentElement.scrollWidth > 320);
+  await seite.setViewportSize(devices['Galaxy S9+'].viewport);
+  await seite.getByRole('button', { name: 'Wie im Rezept' }).click();
+  await seite.locator('#portionen-stand', { hasText: '4 Portionen' }).waitFor();
+  const gespeichert = await seite.evaluate(async (id) => (await (await import('./js/speicher.js')).alleRezepte()).find((r) => r.id === id).zutaten.map((z) => z.gramm).join(','), rezeptId);
+  pruefe('Einkaufsliste „Wofür?“; Rezept: Portionen umrechnen, Rezept bleibt gespeichert wie es war; 320 px',
+    /für Bauernsalat \((Mo|Di|Mi|Do|Fr|Sa|So)\)/.test(fetaText) && /300 g/.test(vorher) && /Testreis 150 g/.test(halb) && /Testsalz 2,5 g/.test(halb) && gespeichert === '300,5' && !rollt,
+    `Feta „${fetaText}“; 2 Portionen: ${halb}; gespeichert ${gespeichert}; rollt ${rollt}`);
+  pruefe('Wofür-Lauf ohne Konsolenfehler', fehler.length === 0, fehler.slice(0, 3).join(' | ') || '0 Fehler');
+  await kontext.close();
+}
+
+async function gerichtLauf(browser) {
+  const { kontext, seite, fehler } = await neueSeite(browser);
+  await seite.goto(`${URL_APP}#/heute`, { waitUntil: 'networkidle' });
+  // Montag und Dienstag der laufenden Woche: so liegt alles sicher in der angezeigten Woche
+  const tage = await seite.evaluate(async () => {
+    const s = await import('./js/speicher.js');
+    const { wochenTage } = await import('./js/logik/woche.js');
+    const t = wochenTage((await import('./js/logik/datum.js')).isoDatum());
+    const je100 = { kcal: 100, protein: 5, kh: 10, fett: 3 };
+    await s.speicherePlan({ datum: t[0], slot: 'abend', zutatId: 'basis:reis', name: 'Testreis', gramm: 150, je100, gericht: 'Testchili', erstellt: '2026-01-01T00:00:01Z' });
+    await s.speicherePlan({ datum: t[0], slot: 'abend', zutatId: 'basis:bohnen', name: 'Testbohnen', gramm: 200, je100, gericht: 'Testchili', erstellt: '2026-01-01T00:00:02Z' });
+    await s.speicherePlan({ datum: t[1], slot: 'mittag', zutatId: 'basis:curry', name: 'Testcurry', gramm: 300, je100 });
+    return t;
+  });
+  const plaetze = () => seite.evaluate(async (von) => {
+    const s = await import('./js/speicher.js');
+    const alle = await s.planZwischen(von, '9999-12-31');
+    return alle.sort((a, b) => a.name.localeCompare(b.name)).map((p) => `${p.name}@${p.datum}/${p.slot}`).join(' ');
+  }, tage[0]);
+  await seite.goto(`${URL_APP}#/woche`);
+  const montag = seite.locator(`#tag-${tage[0]}`);
+  await montag.locator('.eintrag').first().waitFor();
+  const zeilen = await montag.locator('.eintrag').count();
+  const zeilenText = (await montag.locator('.eintrag').first().innerText()).replace(/\s+/g, ' ');
+
+  // Verschieben auf Mittwoch, Mittagessen
+  await montag.locator('.eintrag', { hasText: 'Testchili' }).click();
+  await seite.locator('#f-gericht-tag').selectOption(tage[2]);
+  await seite.locator('#f-gericht-slot').selectOption('mittag');
+  await seite.setViewportSize({ width: 320, height: 640 });
+  await seite.waitForTimeout(400);
+  await bild(seite, '63-gericht-verschieben', false);
+  const rollt = await seite.evaluate(() => document.documentElement.scrollWidth > 320 || [...document.querySelectorAll('dialog.blatt')].some((d) => d.scrollWidth > d.clientWidth + 1));
+  await seite.setViewportSize(devices['Galaxy S9+'].viewport);
+  await seite.getByRole('button', { name: 'Verschieben', exact: true }).click();
+  await seite.locator('.hinweis', { hasText: 'liegt jetzt bei' }).waitFor();
+  await seite.locator(`#tag-${tage[2]} .eintrag`, { hasText: 'Testchili' }).waitFor();
+  const nachVerschieben = await plaetze();
+  await seite.locator('.hinweis').getByRole('button', { name: 'Rückgängig' }).click();
+  await montag.locator('.eintrag', { hasText: 'Testchili' }).waitFor();
+  const nachRueckgaengig = await plaetze();
+  pruefe('Gericht als eine Zeile; Verschieben bewegt alle Zutaten, Rückgängig stellt sie zurück; Blatt bei 320 px ohne seitliches Rollen',
+    zeilen === 1 && /Testchili/.test(zeilenText) && /2 Zutaten/.test(zeilenText) && /350 g/.test(zeilenText)
+      && nachVerschieben === `Testbohnen@${tage[2]}/mittag Testcurry@${tage[1]}/mittag Testreis@${tage[2]}/mittag`
+      && nachRueckgaengig === `Testbohnen@${tage[0]}/abend Testcurry@${tage[1]}/mittag Testreis@${tage[0]}/abend` && !rollt,
+    `Zeile „${zeilenText}“; verschoben: ${nachVerschieben}; zurück: ${nachRueckgaengig}; rollt ${rollt}`);
+
+  // Tauschen mit dem Curry vom Dienstag
+  await montag.locator('.eintrag', { hasText: 'Testchili' }).click();
+  await seite.locator('#f-gericht-tausch').waitFor(); // das Blatt lädt die Woche erst nach dem Tipp
+  const partner = await seite.locator('#f-gericht-tausch option').allInnerTexts();
+  await seite.getByRole('button', { name: 'Tauschen', exact: true }).click();
+  await seite.locator('.hinweis', { hasText: 'getauscht' }).waitFor();
+  await montag.locator('.eintrag', { hasText: 'Testcurry' }).waitFor();
+  const nachTausch = await plaetze();
+
+  // Im Tagesplan dieselbe Zeile; ganzes Gericht aus dem Plan nehmen und zurückholen
+  await seite.goto(`${URL_APP}#/woche/tag/${tage[1]}`);
+  const mittag = seite.locator('#planslot-mittag');
+  await mittag.locator('.eintrag', { hasText: 'Testchili' }).waitFor();
+  const imTagplan = await mittag.locator('.eintrag').count();
+  await mittag.locator('.eintrag', { hasText: 'Testchili' }).click();
+  await seite.getByRole('button', { name: 'Ganzes Gericht aus dem Plan nehmen' }).click();
+  await seite.locator('.hinweis', { hasText: 'aus dem Plan genommen' }).waitFor();
+  await mittag.locator('.eintrag').first().waitFor({ state: 'detached' });
+  const nachEntfernen = await plaetze();
+  await seite.locator('.hinweis').getByRole('button', { name: 'Rückgängig' }).click();
+  await mittag.locator('.eintrag', { hasText: 'Testchili' }).waitFor();
+  const wieder = await plaetze();
+  pruefe('Gericht tauschen; im Tagesplan als eine Zeile; ganzes Gericht entfernen mit Rückgängig',
+    partner.length === 1 && /Testcurry/.test(partner[0])
+      && nachTausch === `Testbohnen@${tage[1]}/mittag Testcurry@${tage[0]}/abend Testreis@${tage[1]}/mittag`
+      && imTagplan === 1 && nachEntfernen === `Testcurry@${tage[0]}/abend` && wieder === nachTausch,
+    `Partner ${partner.join(' | ')}; getauscht: ${nachTausch}; Tagesplan ${imTagplan} Zeile; entfernt: ${nachEntfernen}; zurück: ${wieder}`);
+  pruefe('Gericht-Lauf ohne Konsolenfehler', fehler.length === 0, fehler.slice(0, 3).join(' | ') || '0 Fehler');
+  await kontext.close();
+}
+
 (async () => {
   if (BILDER) fs.mkdirSync(BILDER, { recursive: true });
   ({ SCHEMA_VERSION } = await import('../js/logik/schema.js'));
@@ -2644,6 +2766,8 @@ async function abhakenLauf(browser) {
     await rueckkehrLauf(browser);
     await werteLauf(browser);
     await abhakenLauf(browser);
+    await wofuerLauf(browser);
+    await gerichtLauf(browser);
     await offlineLauf(browser);
     await dunkelLauf(browser);
   } catch (fehler) {

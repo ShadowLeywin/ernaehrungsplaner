@@ -3,7 +3,7 @@
 
 import { NAEHRSTOFFE } from '../logik/naehrwerte.js';
 import { rezeptBild } from '../logik/rezeptbild.js';
-import { pruefeRezept, rezeptWerte } from '../logik/rezepte.js';
+import { pruefeRezept, rezeptWerte, skaliereZutaten } from '../logik/rezepte.js';
 import { APP_NAME } from '../logik/schema.js';
 import { plattformVon } from '../logik/teilen.js';
 import { parseZahl } from '../logik/zutat.js';
@@ -108,9 +108,7 @@ function detail(wurzel, rezept) {
     el('table', { class: 'naehrwerte' }, el('caption', {}, 'Nährwerte je Portion'), el('tbody', {}, zeilen)),
     el('p', { class: 'klein' }, `Je 100 g: ${zahl(w.je100.kcal ?? 0)} kcal. Ganzes Rezept: ${zahl(w.gesamt.kcal ?? 0)} kcal in ${zahl(w.fertigGramm)} g.`),
     el('h2', {}, 'Zutaten'),
-    el('ul', { class: 'zeilen' }, rezept.zutaten.map((z) => el('li', { class: 'zeile' },
-      el('span', { class: 'zeile-name' }, z.name, z.marke ? el('small', {}, z.marke) : null),
-      el('span', { class: 'zeile-wert' }, `${zahl(z.gramm, 1)} g`)))),
+    portionenRechner(rezept),
     rezept.schritte.length ? el('h2', {}, 'Zubereitung') : null,
     rezept.schritte.length ? el('ol', { class: 'schritte' }, rezept.schritte.map((s) => el('li', {},
       el('p', {}, s.text),
@@ -123,6 +121,34 @@ function detail(wurzel, rezept) {
         onclick: () => { const { id, erstellt, geaendert, ...rest } = rezept; setzeEntwurf({ ...rest, name: `${rezept.name} (Kopie)`.slice(0, 80) }); gehe('/rezepte/neu'); },
       }, 'Kopieren'),
       el('a', { class: 'knopf leise', href: adresse(rezept.id, '/bearbeiten') }, 'Bearbeiten')));
+}
+
+/**
+ * Zutaten mit Portionen-Rechner: Mengen für 1, 2 oder 10 Portionen, an Ort und Stelle umgerechnet.
+ * Das Rezept bleibt unverändert; Nährwerte je Portion ändern sich dadurch nicht.
+ */
+function portionenRechner(rezept) {
+  let anzahl = rezept.portionen;
+  const liste = el('ul', { class: 'zeilen', id: 'rezept-zutaten' });
+  const stand = el('output', { class: 'portionen-stand', id: 'portionen-stand', 'aria-live': 'polite' });
+  const weniger = el('button', { type: 'button', class: 'rund', 'aria-label': 'Eine Portion weniger', onclick: () => setze(anzahl - 1) }, icon('minus', 20));
+  const mehr = el('button', { type: 'button', class: 'rund', 'aria-label': 'Eine Portion mehr', onclick: () => setze(anzahl + 1) }, icon('plus', 20));
+  const zuruecksetzen = el('button', { type: 'button', class: 'textlink', onclick: () => setze(rezept.portionen) }, 'Wie im Rezept');
+  const zeige = () => {
+    stand.textContent = portionenText(anzahl);
+    weniger.disabled = anzahl <= 1;
+    mehr.disabled = anzahl >= 40;
+    zuruecksetzen.hidden = anzahl === rezept.portionen;
+    liste.replaceChildren(...skaliereZutaten(rezept, anzahl).map((z) => el('li', { class: 'zeile' },
+      el('span', { class: 'zeile-name' }, z.name, z.marke ? el('small', {}, z.marke) : null),
+      el('span', { class: 'zeile-wert' }, `${zahl(z.gramm, 1)} g`))));
+  };
+  // Ganze Schritte; ein Rezept mit 2,5 Portionen springt beim ersten Tipp auf eine ganze Zahl
+  const setze = (n) => { anzahl = Math.min(40, Math.max(1, n === rezept.portionen ? n : Math.round(n))); zeige(); };
+  zeige();
+  return el('div', { class: 'portionen-rechner' },
+    el('div', { class: 'portionen-wahl', role: 'group', 'aria-label': 'Portionen umrechnen' }, weniger, stand, mehr, zuruecksetzen),
+    liste);
 }
 
 function nichtGefunden(wurzel) {

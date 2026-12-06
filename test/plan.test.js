@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
-import { alsEintraege, einkaufsliste, geplanteGerichte, listeAlsText, mengeText, naechsterFreierSlot } from '../js/logik/plan.js';
+import { alsEintraege, einkaufsliste, fuerText, geplanteGerichte, gerichteImPlan, listeAlsText, mengeText, naechsterFreierSlot, tauscheGerichte, tauschPartner, verschiebeGericht } from '../js/logik/plan.js';
 
 const REZEPT = {
   id: 'r1', name: 'Testeintopf', portionen: 4,
@@ -111,4 +111,68 @@ test('geplanteGerichte: Zutaten eines Gerichts als eine Zeile, Übernommenes und
   const g = geplanteGerichte(posten, 'mittag');
   assert.deepEqual(g.map((x) => [x.titel, x.posten.length, x.kcal]), [['Chili', 2, 300], ['Apfel', 1, 150]]);
   assert.deepEqual(geplanteGerichte(posten, 'frueh'), []);
+});
+
+test('einkaufsliste merkt, wofür eine Zutat gebraucht wird (Gericht und Tag)', () => {
+  const je100 = { kcal: 100 };
+  const posten = [
+    { datum: '2026-12-08', zutatId: 'feta', name: 'Feta', gramm: 50, je100, gericht: 'Salat' }, // Dienstag
+    { datum: '2026-12-10', zutatId: 'feta', name: 'Feta', gramm: 50, je100, gericht: 'Salat' }, // Donnerstag
+    { datum: '2026-12-09', zutatId: 'feta', name: 'Feta', gramm: 30, je100, gericht: 'Ofengemüse' }, // Mittwoch
+    { datum: '2026-12-09', zutatId: 'apfel', name: 'Apfel', gramm: 150, je100 },
+  ];
+  const liste = einkaufsliste(posten, new Map(), new Map());
+  const feta = liste.find((p) => p.schluessel === 'feta');
+  assert.equal(feta.gramm, 130);
+  assert.equal(fuerText(feta.fuer), 'für Salat (Di, Do), Ofengemüse (Mi)');
+  assert.equal(fuerText(liste.find((p) => p.schluessel === 'apfel').fuer), '');
+});
+
+test('fuerText bleibt kurz: höchstens zwei Gerichte und drei Tage', () => {
+  const fuer = [
+    { titel: 'A', tage: ['2026-12-07', '2026-12-08', '2026-12-09', '2026-12-10'] },
+    { titel: 'B', tage: ['2026-12-11'] },
+    { titel: 'C', tage: [] },
+    { titel: 'D', tage: [] },
+  ];
+  assert.equal(fuerText(fuer), 'für A (Mo, Di, Mi …), B (Fr), + 2 weitere');
+});
+
+test('gerichteImPlan: je Tag und Mahlzeit ein Gericht, Übernommenes getrennt, Rezept einzeln', () => {
+  const je100 = { kcal: 100 };
+  const posten = [
+    { id: '1', datum: '2026-12-08', slot: 'abend', name: 'Reis', gramm: 100, je100, gericht: 'Chili' },
+    { id: '2', datum: '2026-12-08', slot: 'abend', name: 'Bohnen', gramm: 200, je100, gericht: 'Chili' },
+    { id: '3', datum: '2026-12-09', slot: 'abend', name: 'Reis', gramm: 100, je100, gericht: 'Chili' }, // anderer Tag
+    { id: '4', datum: '2026-12-08', slot: 'abend', name: 'Mais', gramm: 50, je100, gericht: 'Chili', uebernommen: true },
+    { id: '5', datum: '2026-12-08', slot: 'abend', name: 'Curry', gramm: 300, je100, rezeptId: 'r1' },
+  ];
+  const g = gerichteImPlan(posten);
+  assert.deepEqual(g.map((x) => [x.titel, x.datum, x.posten.map((p) => p.id).join(), x.gramm, x.kcal, x.erledigt]), [
+    ['Chili', '2026-12-08', '1,2', 300, 300, false],
+    ['Chili', '2026-12-09', '3', 100, 100, false],
+    ['Chili', '2026-12-08', '4', 50, 50, true],
+    ['Curry', '2026-12-08', '5', 300, 300, false],
+  ]);
+});
+
+test('verschiebeGericht und tauscheGerichte bewegen alle Posten eines Gerichts, sonst bleibt alles gleich', () => {
+  const je100 = { kcal: 100 };
+  const [chili, curry] = gerichteImPlan([
+    { id: '1', datum: '2026-12-08', slot: 'abend', name: 'Reis', gramm: 100, je100, gericht: 'Chili' },
+    { id: '2', datum: '2026-12-08', slot: 'abend', name: 'Bohnen', gramm: 200, je100, gericht: 'Chili' },
+    { id: '3', datum: '2026-12-10', slot: 'mittag', name: 'Curry', gramm: 300, je100, rezeptId: 'r1' },
+  ]);
+  const weg = verschiebeGericht(chili.posten, { datum: '2026-12-11', slot: 'mittag' });
+  assert.deepEqual(weg.map((p) => [p.id, p.datum, p.slot, p.gramm, p.gericht]), [['1', '2026-12-11', 'mittag', 100, 'Chili'], ['2', '2026-12-11', 'mittag', 200, 'Chili']]);
+  assert.equal(chili.posten[0].datum, '2026-12-08', 'Original bleibt unverändert');
+  const tausch = tauscheGerichte(chili, curry);
+  assert.deepEqual(tausch.map((p) => [p.id, p.datum, p.slot]), [['1', '2026-12-10', 'mittag'], ['2', '2026-12-10', 'mittag'], ['3', '2026-12-08', 'abend']]);
+});
+
+test('tauschPartner: nur offene Gerichte an einem anderen Platz', () => {
+  const g = (schluessel, datum, slot, erledigt = false) => ({ schluessel, datum, slot, erledigt });
+  const a = g('a', '2026-12-08', 'abend');
+  const alle = [a, g('b', '2026-12-08', 'abend'), g('c', '2026-12-08', 'mittag'), g('d', '2026-12-09', 'abend', true), g('e', '2026-12-09', 'abend')];
+  assert.deepEqual(tauschPartner(a, alle).map((x) => x.schluessel), ['c', 'e']);
 });

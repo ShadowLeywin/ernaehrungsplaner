@@ -4,6 +4,16 @@
 export const NEUIGKEITEN = [
   {
     version: '1.0.0',
+    datum: '2026-12-07',
+    titel: 'Wofür und wie viel',
+    punkte: [
+      'Einkaufsliste: Unter jeder Zutat steht, wofür du sie brauchst, z. B. „für Chili (Di, Do)“. Ist etwas aus, siehst du gleich, welches Essen betroffen ist.',
+      'Rezepte: Mit − und + rechnest du die Zutaten auf andere Portionen um. Das gespeicherte Rezept bleibt, wie es ist; „Wie im Rezept“ setzt zurück.',
+      'Woche und Tagesplan: Ein Gericht ist eine Zeile statt vieler Zutaten. Ein Tipp darauf verschiebt es auf einen anderen Tag oder in eine andere Mahlzeit, tauscht es mit einem anderen Gericht oder nimmt es ganz aus dem Plan, jeweils mit Rückgängig. Die Zutaten änderst du einzeln im selben Blatt.',
+    ],
+  },
+  {
+    version: '1.0.0',
     datum: '2026-12-06',
     titel: 'Nichts geht verloren',
     punkte: [

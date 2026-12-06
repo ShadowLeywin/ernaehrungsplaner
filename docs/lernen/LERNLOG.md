@@ -552,3 +552,19 @@ Ein Eintrag pro Runde, höchstens 8 Zeilen. Keine persönlichen Gesundheitsdaten
 - **Bewusst nicht:** „tippt“ über `value !== defaultValue` prüfen: `el()` setzt `value` als Eigenschaft, vorbelegte Felder gälten immer als geändert und Heute würde nie neu gezeichnet.
 - **Lernen:** Ein Zuhörer an einem Element, das immer in der Seite hängt (`#inhalt`), wird nie aufgeräumt; an die Seite der Ansicht hängen, die beim nächsten Zeichnen ersetzt wird.
 - **Befehle:** `npm test` (283) · `node tools/pruefe-app.cjs` (204).
+
+## Session 18, Runde 5: Wofür und Portionen (07.12.2026)
+
+- **Was und warum:** Léon: „1 ja, 2 ja, 3 ja“. Hier 1 (Wofür?) und 3 (Portionen umrechnen); 2 (Gericht verschieben) folgt eigene Runde, weil größer.
+- **Gebaut:** `einkaufsliste` merkt Gericht und Tag je Zutat (`fuer`), `fuerText` kürzt auf zwei Gerichte und drei Tage; `skaliereZutaten` und `kuechenGramm` (unter 10 g eine Stelle) in `js/logik/rezepte.js`; Portionen-Rechner auf der Rezeptseite, an Ort und Stelle.
+- **Entscheidung:** Umrechnen nur in der Anzeige, nicht speichern: das Rezept bleibt die eine Quelle der Nährwerte. Verworfen: „als neue Portionenzahl speichern“ (dafür gibt es Bearbeiten).
+- **Befehle:** `npm test` (286) · `node tools/pruefe-app.cjs` (206, neu `wofuerLauf`).
+- **Fehler:** Testerwartung 8 g statt 7,5 g Öl (unter 10 g bleibt die Stelle): Test falsch, Funktion richtig. „für Testeint|opf“ brach im Wort: Name mindestens 8rem, Umbruch an Wortgrenzen mit `hyphens`.
+
+## Session 18, Runde 6: Gericht verschieben und tauschen (07.12.2026)
+
+- **Was und warum:** Léons „2 ja“: Ein importiertes Gericht stand als fünf Zutatenzeilen in der Woche und ließ sich nur Zutat für Zutat umplanen.
+- **Gebaut:** `gerichteImPlan` (Schlüssel Tag + Mahlzeit + erledigt + Gericht/Posten-id), `verschiebeGericht`, `tauscheGerichte`, `tauschPartner` in `js/logik/plan.js`; `aenderePlan`/`entfernePlan` schreiben in einer Transaktion und liefern „Rückgängig“; neues Blatt `js/ansichten/gericht.js` für Woche und Tagesplan. `geplanteGerichte` (Heute) nutzt jetzt dieselbe Gruppierung.
+- **Entscheidung:** Ein Tipp auf die Zeile öffnet immer das Gericht-Blatt, auch bei Einzelposten (ein Tipp mehr zum Mengen-Ändern, dafür überall gleich). Verworfen: Ziehen mit dem Finger (schwer bei 320 px, nicht barrierearm). Auswahl: Woche des Gerichts und die folgende.
+- **Fehler:** Zirkelbezug woche.js ↔ tagplan.js vermieden, Zeile liegt in gericht.js. Test las die Tausch-Liste, bevor das Blatt geladen hatte (Rennen) → erst auf das Feld warten. „Mittagessen“ abgeschnitten bei 320 px → Felder stapeln (`minmax(10.5rem, 1fr)`).
+- **Befehle:** `npm test` (289) · `node tools/pruefe-app.cjs` (209, neu `gerichtLauf`).

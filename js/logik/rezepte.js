@@ -135,3 +135,15 @@ export function haltbarkeitsWarnungen(posten, rezepte) {
   }
   return warnungen;
 }
+
+/** Gramm für die Küche: unter 10 g mit einer Stelle (Gewürze, Öl), darüber ganze Gramm. */
+export const kuechenGramm = (gramm) => (gramm < 10 ? Math.round(gramm * 10) / 10 : Math.round(gramm));
+
+/**
+ * Zutaten eines Rezepts für eine andere Zahl Portionen. Nur Anzeige: das Rezept selbst bleibt unverändert.
+ * Liefert [{ ...zutat, gramm }] mit Küchen-Rundung.
+ */
+export function skaliereZutaten(rezept, portionen) {
+  const faktor = rezept.portionen > 0 && portionen > 0 ? portionen / rezept.portionen : 1;
+  return rezept.zutaten.map((z) => ({ ...z, gramm: kuechenGramm(z.gramm * faktor) }));
+}

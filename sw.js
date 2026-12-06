@@ -1,7 +1,7 @@
 // Service Worker: hält die App offline bereit.
 // Bei JEDER Änderung an einer App-Datei VERSION erhöhen, sonst sehen installierte Geräte die Änderung nicht.
 // Neue Dateien in DATEIEN eintragen. Der Test test/sw.test.js prüft, dass die Liste vollständig ist.
-const VERSION = 'v81';
+const VERSION = 'v83';
 const CACHE = `elan-${VERSION}`;
 
 const DATEIEN = [
@@ -83,6 +83,7 @@ const DATEIEN = [
   './js/ansichten/planimport.js',
   './js/ansichten/prospekte.js',
   './js/ansichten/tagplan.js',
+  './js/ansichten/gericht.js',
   './js/ansichten/einkauf.js',
   './js/ansichten/magliste.js',
   './js/ansichten/health.js',
