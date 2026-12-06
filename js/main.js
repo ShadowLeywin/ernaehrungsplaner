@@ -16,7 +16,7 @@ import { setzeTagestypen } from './logik/ziele.js';
 import { nachRueckkehr } from './logik/navigation.js';
 import { isoDatum } from './logik/datum.js';
 import { zeigeZutaten } from './ansichten/zutaten.js';
-import { neuZeichnen, route, starte } from './router.js';
+import { gehe, neuZeichnen, route, starte } from './router.js';
 import { automatischAn, gleicheAb } from './abgleich.js';
 import { istApp } from './plattform.js';
 import { hinweis } from './ui.js';
@@ -74,8 +74,15 @@ const nachAbgleich = (neueWerte) => {
     hash: location.hash, gezeichnetAm: document.documentElement.dataset.heuteAm, heute: isoDatum(), neueWerte,
     blattOffen: Boolean(document.querySelector('dialog[open]')), tippt: Boolean(document.activeElement?.matches?.(TEXTFELD)),
   });
+  // Stand „Heute“ mit dem Datum von gestern in der Adresse: zur Adresse ohne Datum, dann zeigt sie immer heute
+  const aktualisiere = () => {
+    const datumInAdresse = location.hash.match(/^#\/heute\/(\d{4}-\d{2}-\d{2})/)?.[1];
+    if (datumInAdresse && datumInAdresse === document.documentElement.dataset.heuteAm && datumInAdresse !== isoDatum()) gehe('/heute');
+    else neuZeichnen();
+  };
   if (was === 'neu') neuZeichnen();
-  else if (was === 'hinweis') hinweis('Neue Werte oder ein neuer Tag.', { aktion: 'Aktualisieren', beiAktion: neuZeichnen });
+  else if (was === 'zuHeute') gehe('/heute');
+  else if (was === 'hinweis') hinweis('Neue Werte oder ein neuer Tag.', { aktion: 'Aktualisieren', beiAktion: aktualisiere });
 };
 abgleich().then((neu) => { if (neu) nachAbgleich(true); });
 document.addEventListener('visibilitychange', async () => {

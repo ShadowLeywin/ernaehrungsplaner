@@ -8,7 +8,7 @@ import { APP_NAME } from '../logik/schema.js';
 import { geplanteGerichte } from '../logik/plan.js';
 import { prozent } from '../logik/referenz.js';
 import { kopiereEintraege, wochenSchnitt, wochenTage } from '../logik/woche.js';
-import { bereinigeWasserMengen } from '../logik/gesundheit.js';
+import { bereinigeWasserMengen, wendeWasserAn } from '../logik/gesundheit.js';
 import { FEIER_RINGE, TAGESTYPEN, bereinigeRinge, fortschritt, kachelSpalten, neuErreicht, slotFuerUhrzeit, tagestypFuer } from '../logik/ziele.js';
 import { aktualisiereWidget, tippGefuehl } from '../plattform.js';
 import { gehe, neuZeichnen } from '../router.js';
@@ -48,6 +48,12 @@ export async function zeigeHeute(wurzel, [parameter]) {
   const widget = datum === heute ? (wasserMl) => aktualisiereWidget({
     datum, kcalUebrig: ziel.kcal - (ist.kcal ?? 0), wasserMl, wasserZielMl: gesundheit.wasserZielMl,
   }) : () => {};
+  // Ohne Wasser-Ring erfährt das Widget sonst nichts von „+ 250 ml“ in den Tageswerten.
+  // An wurzel gehängt: Beim nächsten Zeichnen ist sie ersetzt, dann fällt der Zuhörer weg.
+  if (!ringe.includes('wasser')) {
+    let wasserListe = wasserHeute.filter((m) => m.art === 'wasser');
+    hoereWasser(wurzel, datum, (aenderung) => { wasserListe = wendeWasserAn(wasserListe, aenderung); widget(wasserListe.reduce((s, m) => s + m.wert, 0)); });
+  }
   haenge(wurzel,
     kopf(datum, heute),
     tagestypWahl(datum, typ, lautPlan, tag),
@@ -301,14 +307,14 @@ function wasserKachel(datum, eintraege, zielMl, widget, menge) {
     widget(summe);
     if (merkeStand(datum, 'wasser', anteil()).feiern) feiere(knopf);
   };
-  // Jede Änderung (Ring, Knöpfe der Wasser-Zeile, Rückgängig) kommt als Meldung mit der ganzen Liste:
-  // so rechnet Rückgängig nie mit einer veralteten Liste
-  hoereWasser(knopf, datum, (liste) => { eintraege = liste; zeige(); });
+  // Jede Änderung (Ring, Knöpfe der Wasser-Zeile, Rückgängig) kommt als Meldung { neu } oder { weg }:
+  // jeder pflegt seine eigene Liste, ein veralteter Absender überschreibt nichts
+  hoereWasser(knopf, datum, (aenderung) => { eintraege = wendeWasserAn(eintraege, aenderung); zeige(); });
   knopf.addEventListener('click', async () => {
     tippGefuehl();
     const neu = await speicher.speichereMessung({ art: 'wasser', datum, wert: menge });
-    meldeWasser(datum, [...eintraege, neu]);
-    hinweis(`${zahl(menge)} ml Wasser.`, { aktion: 'Rückgängig', beiAktion: async () => { await speicher.loescheMessung(neu.id); meldeWasser(datum, eintraege.filter((m) => m.id !== neu.id)); } });
+    meldeWasser(datum, { neu });
+    hinweis(`${zahl(menge)} ml Wasser.`, { aktion: 'Rückgängig', beiAktion: async () => { await speicher.loescheMessung(neu.id); meldeWasser(datum, { weg: neu.id }); } });
   });
   zeige();
   return knopf;

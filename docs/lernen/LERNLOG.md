@@ -545,3 +545,10 @@ Ein Eintrag pro Runde, höchstens 8 Zeilen. Keine persönlichen Gesundheitsdaten
 - **Entscheidung:** Kein Feld `planId` am Eintrag und keine Schema-Version 10: Rückgängig kennt die neuen Kennungen aus dem Aufruf. Grenze: Wer einen übernommenen Eintrag später von Hand löscht, setzt den Plan-Posten nicht zurück (wie bisher beim Banner).
 - **Befehle:** `npm test` (281) · `node tools/pruefe-app.cjs` (204, neu `abhakenLauf`).
 - **Fehler:** Bei 320 px schob sich „geplant“ in die kcal-Spalte: kcal in die kleine Zeile unter dem Namen, Knopf etwas schmaler. Erst das Bild zeigte es, der Test „rollt nicht“ war grün.
+
+## Session 18, Prüfung des Diffs durch einen Agenten (06.12.2026)
+
+- **Befunde umgesetzt:** Wasser-Zeile wird einmal gebaut (ein Eingabefehler setzte sie auf den Ladestand zurück); Meldungen tragen nur die Änderung (`{ neu }`, `{ weg }`, `wendeWasserAn`), damit ein veralteter Absender nichts überschreibt; Widget hört ohne Wasser-Ring selbst zu; Zuhörer werden nach jedem Zeichnen aufgeräumt (`elan:gezeichnet` aus dem Router); „Heute“ mit dem Datum von gestern in der Adresse springt auch auf den neuen Tag; lange Gerichtsnamen brechen um.
+- **Bewusst nicht:** „tippt“ über `value !== defaultValue` prüfen: `el()` setzt `value` als Eigenschaft, vorbelegte Felder gälten immer als geändert und Heute würde nie neu gezeichnet.
+- **Lernen:** Ein Zuhörer an einem Element, das immer in der Seite hängt (`#inhalt`), wird nie aufgeräumt; an die Seite der Ansicht hängen, die beim nächsten Zeichnen ersetzt wird.
+- **Befehle:** `npm test` (283) · `node tools/pruefe-app.cjs` (204).

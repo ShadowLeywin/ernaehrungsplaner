@@ -32,15 +32,19 @@ export function richtungZwischen(altHash, neuHash) {
 }
 
 /**
- * Was nach der Rückkehr in die App (oder nach einem Abgleich) passiert: 'neu' zeichnen, 'hinweis' anbieten
- * oder 'nichts'. Neu gezeichnet werden nur Heute und Fortschritt (dort stehen Werte aus Health Connect);
+ * Was nach der Rückkehr in die App (oder nach einem Abgleich) passiert: 'neu' zeichnen, 'zuHeute' (Adresse
+ * mit altem Datum verlassen), 'hinweis' anbieten oder 'nichts'. Neu gezeichnet werden nur Heute und Fortschritt (dort stehen Werte aus Health Connect);
  * jede andere Seite liest beim nächsten Öffnen ohnehin frisch und behält so ihre Formulare.
  * Ist ein Blatt offen oder tippt jemand gerade, wird nichts zerstört: dann nur ein Hinweis.
  * Heute ohne Datum in der Adresse, gezeichnet an einem früheren Tag (App über Nacht offen): auch neu zeichnen.
  */
 export function nachRueckkehr({ hash, gezeichnetAm, heute, neueWerte = false, blattOffen = false, tippt = false }) {
   const [seite = 'heute', parameter] = teile(hash);
-  const tagNeu = seite === 'heute' && !parameter && Boolean(gezeichnetAm) && gezeichnetAm !== heute;
+  // Zeigte die Seite „heute“ (ohne Datum oder mit dem Datum von damals, etwa nach Blättern zurück und vor),
+  // gehört sie nach Mitternacht zum neuen Tag. Ein bewusst anderer Tag bleibt.
+  const zeigteHeute = !parameter || parameter === gezeichnetAm;
+  const tagNeu = seite === 'heute' && zeigteHeute && Boolean(gezeichnetAm) && gezeichnetAm !== heute;
   if (!['heute', 'fortschritt'].includes(seite) || (!tagNeu && !neueWerte)) return 'nichts';
-  return blattOffen || tippt ? 'hinweis' : 'neu';
+  if (blattOffen || tippt) return 'hinweis';
+  return tagNeu && parameter ? 'zuHeute' : 'neu';
 }

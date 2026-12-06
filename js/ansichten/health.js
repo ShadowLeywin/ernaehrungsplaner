@@ -6,7 +6,7 @@
 import { formatKurz, isoDatum, verschiebe } from '../logik/datum.js';
 import {
   ARTEN, WAEHLBARE_MASSE, artVon, bereinigeMasseAuswahl, gewichtsTrend, linienPunkte, messungId, pruefeGesundheit, pruefeMesswert, pruefeWasserMengen, sichtbareMasse, standUndAenderung,
-  tagesSumme, tagesWert, trendRichtung, verlauf, verlaufJeTag,
+  tagesSumme, tagesWert, trendRichtung, verlauf, verlaufJeTag, wendeWasserAn,
 } from '../logik/gesundheit.js';
 import { QUELLE_HC } from '../logik/healthconnect.js';
 import { aenderung, wertTrend, wochenRueckblick } from '../logik/rueckblick.js';
@@ -66,6 +66,8 @@ function messZeile(artId, messungen, datum, fehler, zusatz = {}) {
 export function tageswerteKarte({ datum, messungen, ziele, mengen }) {
   if (entwurf.datum !== datum) entwurf = { datum, werte: {} };
   const karte = el('section', { class: 'karte tageswerte', 'aria-label': 'Tageswerte' });
+  // Einmal bauen: zeichnet ein Eingabefehler die Karte neu, behält die Wasser-Zeile ihren aktuellen Stand
+  const wasser = wasserBereich(datum, messungen, ziele, mengen);
   const zeichne = (fehler = null) => {
     const schlaf = tagesWert(messungen, 'schlaf', datum);
     const schritte = tagesWert(messungen, 'schritte', datum);
@@ -92,7 +94,7 @@ export function tageswerteKarte({ datum, messungen, ziele, mengen }) {
         messZeile('schritte', messungen, datum, fehler, { inputmode: 'numeric' })),
       stand ? el('p', { class: 'klein tageswerte-stand' }, stand) : null,
       el('div', { class: 'einstell-knoepfe' }, el('button', { type: 'submit', class: 'knopf leise' }, 'Tageswerte speichern'))),
-      wasserBereich(datum, messungen, ziele, mengen));
+      wasser);
   };
   zeichne();
   return karte;
@@ -102,15 +104,16 @@ export function tageswerteKarte({ datum, messungen, ziele, mengen }) {
  * Wasser ändert sich an Ort und Stelle, nie durch Neuzeichnen der Seite (sonst wäre ein halb getippter
  * Supplement-Name weg). Wer Wasser ändert, meldet die neue Liste des Tages; Ring auf „Heute“ und Wasser-Zeile hören zu.
  */
-export const meldeWasser = (datum, liste) => document.dispatchEvent(new CustomEvent('elan:wasser', { detail: { datum, liste: [...liste] } }));
-/** fn(liste) bei jeder Meldung für datum; endet von selbst, sobald element nicht mehr in der Seite hängt. */
-export function hoereWasser(element, datum, fn) {
-  const hoere = (e) => {
-    if (!element.isConnected) { document.removeEventListener('elan:wasser', hoere); return; }
-    if (e.detail.datum === datum) fn(e.detail.liste);
-  };
-  document.addEventListener('elan:wasser', hoere);
-}
+// Zuhörer als Liste statt document-Listener: Der Router meldet jedes fertige Zeichnen ('elan:gezeichnet'),
+// dann fallen abgehängte Seiten weg und bleiben nicht im Speicher hängen.
+const wasserZuhoerer = new Set();
+document.addEventListener('elan:gezeichnet', () => { for (const z of wasserZuhoerer) if (!z.element.isConnected) wasserZuhoerer.delete(z); });
+/** Wasser geändert: aenderung ist { neu: messung } oder { weg: id } (siehe wendeWasserAn). */
+export const meldeWasser = (datum, aenderung) => {
+  for (const z of [...wasserZuhoerer]) if (z.element.isConnected && z.datum === datum) z.fn(aenderung);
+};
+/** fn(aenderung) bei jeder Wasser-Änderung für datum, solange element in der Seite hängt. */
+export const hoereWasser = (element, datum, fn) => { wasserZuhoerer.add({ element, datum, fn }); };
 
 function wasserBereich(datum, messungen, ziele, mengen) {
   // Nach Eingabezeit sortiert, damit „Letzten Schluck zurücknehmen“ wirklich den letzten trifft (ältere Einträge ohne Zeit zuerst)
@@ -124,7 +127,7 @@ function wasserBereich(datum, messungen, ziele, mengen) {
       const letzter = eintraege.at(-1);
       if (!letzter) return;
       await speicher.loescheMessung(letzter.id);
-      meldeWasser(datum, eintraege.filter((m) => m.id !== letzter.id));
+      meldeWasser(datum, { weg: letzter.id });
     },
   }, 'Letzten Schluck zurücknehmen');
   const zeige = (neu = eintraege) => {
@@ -137,7 +140,7 @@ function wasserBereich(datum, messungen, ziele, mengen) {
   const trinke = async (ml) => {
     tippGefuehl();
     const neu = await speicher.speichereMessung({ art: 'wasser', datum, wert: ml });
-    meldeWasser(datum, [...eintraege, neu]);
+    meldeWasser(datum, { neu });
   };
   zeige();
   const bereich = el('div', { class: 'wasser-bereich makro-wasser' },
@@ -145,7 +148,7 @@ function wasserBereich(datum, messungen, ziele, mengen) {
     el('span', { class: 'balken' }, fuellung),
     el('div', { class: 'chips wasser-knoepfe' }, mengen.map((ml) => el('button', { type: 'button', class: 'chip', onclick: () => trinke(ml) }, `+ ${zahl(ml)} ml`))),
     zurueck);
-  hoereWasser(bereich, datum, zeige);
+  hoereWasser(bereich, datum, (aenderung) => zeige(wendeWasserAn(eintraege, aenderung)));
   return bereich;
 }
 

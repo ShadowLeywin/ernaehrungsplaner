@@ -37,10 +37,17 @@ test('nachRueckkehr: Heute und Fortschritt neu, Formulare anderer Seiten bleiben
   assert.equal(nachRueckkehr({ ...basis, hash: '#/heute', neueWerte: false }), 'nichts');
 });
 
-test('nachRueckkehr: nach Mitternacht springt Heute auf den neuen Tag, ein gewähltes Datum bleibt', () => {
+test('nachRueckkehr: nach Mitternacht springt Heute auf den neuen Tag, ein anderer gewählter Tag bleibt', () => {
   const nacht = { gezeichnetAm: '2026-12-05', heute: '2026-12-06' };
   assert.equal(nachRueckkehr({ ...nacht, hash: '#/heute' }), 'neu');
-  assert.equal(nachRueckkehr({ ...nacht, hash: '#/heute/2026-12-05' }), 'nichts');
+  assert.equal(nachRueckkehr({ ...nacht, hash: '#/heute/2026-12-01' }), 'nichts');
   assert.equal(nachRueckkehr({ ...nacht, hash: '#/heute', blattOffen: true }), 'hinweis');
   assert.equal(nachRueckkehr({ ...nacht, hash: '#/woche' }), 'nichts');
+});
+
+test('nachRueckkehr: „Heute“ mit dem Datum von damals in der Adresse springt auch auf den neuen Tag', () => {
+  const nacht = { gezeichnetAm: '2026-12-05', heute: '2026-12-06' };
+  assert.equal(nachRueckkehr({ ...nacht, hash: '#/heute/2026-12-05' }), 'zuHeute');
+  assert.equal(nachRueckkehr({ ...nacht, hash: '#/heute/2026-12-04' }), 'nichts');
+  assert.equal(nachRueckkehr({ ...nacht, hash: '#/heute/2026-12-05', blattOffen: true }), 'hinweis');
 });

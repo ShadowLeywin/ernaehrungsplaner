@@ -2511,9 +2511,18 @@ async function werteLauf(browser) {
   await seite.locator('.hinweis').getByRole('button', { name: 'Rückgängig' }).click();
   await seite.locator('#wasser-stand', { hasText: '1.000 von' }).waitFor({ timeout: 5000 });
   const kachelNachRueck = await seite.locator('.kachel.makro-wasser .kachel-wert').innerText();
+  // Eingabefehler in den Tageswerten zeichnet die Karte neu: die Wasser-Zeile behält ihren Stand,
+  // und „Letzten Schluck zurücknehmen“ trifft den richtigen
+  await seite.locator('#f-schlaf').fill('25');
+  await seite.getByRole('button', { name: 'Tageswerte speichern' }).click();
+  await seite.locator('.tageswerte [aria-invalid="true"]').waitFor();
+  const nachFehler = await seite.locator('#wasser-stand').innerText();
+  await seite.getByRole('button', { name: 'Letzten Schluck zurücknehmen' }).click();
+  await seite.locator('#wasser-stand', { hasText: '500 von' }).waitFor({ timeout: 5000 });
+  const ringNachZurueck = await seite.locator('.kachel.makro-wasser .kachel-wert').innerText();
   pruefe('Wasser ändert sich an Ort und Stelle (Getipptes bleibt), Rückgängig rechnet mit der aktuellen Liste',
-    supplementName === 'Halb getippt' && kachelNachKnopf === '500 ml' && kachelNachRueck === '1.000 ml',
-    `Supplement-Feld „${supplementName}“; Ring nach Knopf ${kachelNachKnopf}; nach Ring, Knopf, Rückgängig: Ring ${kachelNachRueck}, Zeile ${await seite.locator('#wasser-stand').innerText()}`);
+    supplementName === 'Halb getippt' && kachelNachKnopf === '500 ml' && kachelNachRueck === '1.000 ml' && /^1\.000 von/.test(nachFehler) && ringNachZurueck === '500 ml',
+    `Supplement-Feld „${supplementName}“; Ring nach Knopf ${kachelNachKnopf}; nach Ring, Knopf, Rückgängig: Ring ${kachelNachRueck}; nach Eingabefehler Zeile „${nachFehler}“, nach Zurücknehmen Ring ${ringNachZurueck}`);
 
   // Körpermaß: früheren Wert korrigieren, heutigen löschen
   const vorZehn = await seite.evaluate(async () => {
