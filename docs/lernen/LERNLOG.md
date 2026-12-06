@@ -523,3 +523,10 @@ Ein Eintrag pro Runde, höchstens 8 Zeilen. Keine persönlichen Gesundheitsdaten
 - **Befehle:** `npm test` (278) · `node tools/pruefe-app.cjs` (198, neu `rueckkehrLauf`).
 - **Fehler:** Der alte Teilen-Test zählte genau 3 Zeilen; mit Überschriften sind es mehr. Test prüft jetzt Inhalt statt Zeilenzahl.
 - **Begriff:** IndexedDB-Autocommit: Eine Transaktion endet, sobald kein Auftrag mehr offen ist; ein `await` auf etwas anderes beendet sie.
+
+## Session 18, Runde 2: Wasser und Werte (06.12.2026)
+
+- **Gebaut:** Wasser meldet jede Änderung als Ereignis `elan:wasser` mit der ganzen Liste des Tages (`meldeWasser`, `hoereWasser` in `js/ansichten/health.js`); Ring auf Heute und Wasser-Zeile hören zu, kein Neuzeichnen mehr. Maß-Blatt: frühere Werte antippbar, leeres Feld löscht (mit Rückgängig), `autofocus` statt verzögertem `focus()`.
+- **Entscheidung:** Ereignis mit ganzer Liste statt geteiltem Array: Rückgängig filtert nach Kennung, nie `splice(indexOf(…))` (bei −1 löscht das den letzten Eintrag). Verworfen: weiter neu zeichnen und Entwürfe für jedes Feld (mehr Zustand, gleicher Effekt).
+- **Befehle:** `npm test` (278) · `node tools/pruefe-app.cjs` (201, neu `werteLauf`).
+- **Fehler:** Beim Wechsel auf einen alten Tag gab es kurz zwei Blätter mit `#f-mass-wert` (das alte gleitet hinaus); Test wartet, bis eines übrig ist.

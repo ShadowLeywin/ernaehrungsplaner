@@ -15,7 +15,7 @@ import { gehe, neuZeichnen } from '../router.js';
 import * as speicher from '../speicher.js';
 import { blatt, el, gramm, haenge, hinweis, icon, svg, zahl } from '../ui.js';
 import { merkeAlsVorlage, oeffneEintrag, oeffneZutatWahl } from './eintrag.js';
-import { checkinKarte, supplementKarte, tageswerteKarte } from './health.js';
+import { checkinKarte, hoereWasser, meldeWasser, supplementKarte, tageswerteKarte } from './health.js';
 
 const nameVon = (id) => NAEHRSTOFFE.find((n) => n.id === id).name;
 const eintraegeText = (n) => `${n} ${n === 1 ? 'Eintrag' : 'Einträge'}`;
@@ -301,16 +301,16 @@ function wasserKachel(datum, eintraege, zielMl, widget, menge) {
     knopf.setAttribute('aria-label', `Wasser: ${zahl(summe)} von ${zahl(zielMl)} ml. Tippen für ${zahl(menge)} ml mehr`);
     setzeRing(ringEl, anteil());
     widget(summe);
-    // Die Wasser-Zeile in den Tageswerten zeigt dieselbe Zahl
-    document.querySelector('.wasser-bereich')?.zeige?.([...eintraege]);
     if (merkeStand(datum, 'wasser', anteil()).feiern) feiere(knopf);
   };
+  // Jede Änderung (Ring, Knöpfe der Wasser-Zeile, Rückgängig) kommt als Meldung mit der ganzen Liste:
+  // so rechnet Rückgängig nie mit einer veralteten Liste
+  hoereWasser(knopf, datum, (liste) => { eintraege = liste; zeige(); });
   knopf.addEventListener('click', async () => {
     tippGefuehl();
     const neu = await speicher.speichereMessung({ art: 'wasser', datum, wert: menge });
-    eintraege.push(neu);
-    zeige();
-    hinweis(`${zahl(menge)} ml Wasser.`, { aktion: 'Rückgängig', beiAktion: async () => { await speicher.loescheMessung(neu.id); eintraege.splice(eintraege.indexOf(neu), 1); zeige(); } });
+    meldeWasser(datum, [...eintraege, neu]);
+    hinweis(`${zahl(menge)} ml Wasser.`, { aktion: 'Rückgängig', beiAktion: async () => { await speicher.loescheMessung(neu.id); meldeWasser(datum, eintraege.filter((m) => m.id !== neu.id)); } });
   });
   zeige();
   return knopf;

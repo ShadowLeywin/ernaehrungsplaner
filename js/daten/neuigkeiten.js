@@ -11,6 +11,8 @@ export const NEUIGKEITEN = [
       'Kommt Elan aus dem Hintergrund zurück, bleibt ein halb getipptes Rezept oder eine neue Zutat erhalten. Neue Werte aus Health Connect erscheinen auf Heute und Fortschritt; ist dort gerade ein Blatt offen, kommt nur ein Hinweis „Aktualisieren“.',
       'Bleibt Elan über Nacht offen, springt „Heute“ beim Zurückkehren auf den neuen Tag. Vorher landete das Frühstück am Vortag.',
       'Mehrere Häkchen schnell hintereinander (Supplements, Tagestyp) gehen nicht mehr verloren.',
+      'Wasser zählt an Ort und Stelle: Ein halb getippter Supplement-Name bleibt stehen, und „Rückgängig“ nimmt genau den richtigen Schluck zurück, auch nach weiteren Tipps.',
+      'Körpermaße korrigieren: Im Blatt einen früheren Wert antippen und ändern. Feld leeren und speichern löscht den Wert, mit Rückgängig.',
     ],
   },
   {

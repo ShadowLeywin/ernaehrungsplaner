@@ -98,10 +98,20 @@ export function tageswerteKarte({ datum, messungen, ziele, mengen }) {
   return karte;
 }
 
-/**
- * Wasser mit drei eigenen Mengen. Die Knöpfe zeichnen neu (Ring und Zahl auf „Heute“ passen dann zusammen;
- * Getipptes hält der Entwurf). Tippt man auf den Wasser-Ring, ruft „Heute“ zeige() auf: dann ändert sich nur die Zeile.
+/*
+ * Wasser ändert sich an Ort und Stelle, nie durch Neuzeichnen der Seite (sonst wäre ein halb getippter
+ * Supplement-Name weg). Wer Wasser ändert, meldet die neue Liste des Tages; Ring auf „Heute“ und Wasser-Zeile hören zu.
  */
+export const meldeWasser = (datum, liste) => document.dispatchEvent(new CustomEvent('elan:wasser', { detail: { datum, liste: [...liste] } }));
+/** fn(liste) bei jeder Meldung für datum; endet von selbst, sobald element nicht mehr in der Seite hängt. */
+export function hoereWasser(element, datum, fn) {
+  const hoere = (e) => {
+    if (!element.isConnected) { document.removeEventListener('elan:wasser', hoere); return; }
+    if (e.detail.datum === datum) fn(e.detail.liste);
+  };
+  document.addEventListener('elan:wasser', hoere);
+}
+
 function wasserBereich(datum, messungen, ziele, mengen) {
   // Nach Eingabezeit sortiert, damit „Letzten Schluck zurücknehmen“ wirklich den letzten trifft (ältere Einträge ohne Zeit zuerst)
   const nachZeit = (liste) => [...liste].sort((a, b) => String(a.erstellt ?? '').localeCompare(String(b.erstellt ?? '')));
@@ -114,7 +124,7 @@ function wasserBereich(datum, messungen, ziele, mengen) {
       const letzter = eintraege.at(-1);
       if (!letzter) return;
       await speicher.loescheMessung(letzter.id);
-      neuZeichnen();
+      meldeWasser(datum, eintraege.filter((m) => m.id !== letzter.id));
     },
   }, 'Letzten Schluck zurücknehmen');
   const zeige = (neu = eintraege) => {
@@ -126,8 +136,8 @@ function wasserBereich(datum, messungen, ziele, mengen) {
   };
   const trinke = async (ml) => {
     tippGefuehl();
-    await speicher.speichereMessung({ art: 'wasser', datum, wert: ml });
-    neuZeichnen();
+    const neu = await speicher.speichereMessung({ art: 'wasser', datum, wert: ml });
+    meldeWasser(datum, [...eintraege, neu]);
   };
   zeige();
   const bereich = el('div', { class: 'wasser-bereich makro-wasser' },
@@ -135,7 +145,7 @@ function wasserBereich(datum, messungen, ziele, mengen) {
     el('span', { class: 'balken' }, fuellung),
     el('div', { class: 'chips wasser-knoepfe' }, mengen.map((ml) => el('button', { type: 'button', class: 'chip', onclick: () => trinke(ml) }, `+ ${zahl(ml)} ml`))),
     zurueck);
-  bereich.zeige = zeige;
+  hoereWasser(bereich, datum, zeige);
   return bereich;
 }
 
@@ -401,6 +411,7 @@ function oeffneMass(art, name, messungen, datum, namen) {
   const frueher = [...alle].reverse().slice(0, 6);
   let text = alsText(tagesWert(messungen, art.id, datum));
   let neuerName = name;
+  const vorhanden = alle.find((m) => m.datum === datum) ?? null;
   blatt({
     titel: name,
     inhalt: (b) => {
@@ -409,9 +420,20 @@ function oeffneMass(art, name, messungen, datum, namen) {
         class: 'stapel', novalidate: true,
         onsubmit: async (e) => {
           e.preventDefault();
+          const namensAenderung = art.eigen && neuerName.trim() && neuerName.trim() !== name;
+          // Leeres Feld bei vorhandenem Wert: löschen (Tippfehler wie 88 statt 8,8 sonst für immer im Verlauf)
+          if (!String(text).trim() && vorhanden) {
+            if (namensAenderung) await speicher.setzeEinstellung('massNamen', { ...namen, [art.id]: neuerName.trim().slice(0, 30) });
+            await speicher.loescheMessung(vorhanden.id);
+            b.schliessen();
+            const zurueck = vorhanden.quelle === QUELLE_HC ? ' Der nächste Abgleich mit Health Connect holt ihn zurück.' : '';
+            hinweis(`${name} vom ${formatKurz(datum)} gelöscht.${zurueck}`, { aktion: 'Rückgängig', beiAktion: async () => { await speicher.speichereMessung(vorhanden); neuZeichnen(); } });
+            neuZeichnen();
+            return;
+          }
           const pruefung = pruefeMesswert(art.id, text);
           if (!pruefung.ok) { fehler.textContent = pruefung.fehler; return; }
-          if (art.eigen && neuerName.trim() && neuerName.trim() !== name) await speicher.setzeEinstellung('massNamen', { ...namen, [art.id]: neuerName.trim().slice(0, 30) });
+          if (namensAenderung) await speicher.setzeEinstellung('massNamen', { ...namen, [art.id]: neuerName.trim().slice(0, 30) });
           await speicher.speichereMessung({ art: art.id, datum, wert: pruefung.wert });
           b.schliessen();
           tippGefuehl('erfolg');
@@ -421,17 +443,23 @@ function oeffneMass(art, name, messungen, datum, namen) {
       },
       el('div', { class: 'eliste' },
         art.eigen ? zeileFeld({ name: 'mass-name', beschriftung: 'Name', value: name, maxlength: 30, oninput: (e) => { neuerName = e.target.value; } }) : null,
-        zeileFeld({ name: 'mass-wert', beschriftung: 'Heute', einheit: art.einheit, inputmode: 'decimal', value: text, oninput: (e) => { text = e.target.value; } })),
+        // autofocus statt verzögertem focus(): showModal setzt ihn sofort, ein späterer Sprung ins Feld kann kein Tippen stören
+        zeileFeld({ name: 'mass-wert', beschriftung: datum === isoDatum() ? 'Heute' : formatKurz(datum), einheit: art.einheit, inputmode: 'decimal', value: text, autofocus: true, oninput: (e) => { text = e.target.value; } })),
       fehler,
       // Verlauf direkt im Blatt: Entwicklung sehen, ohne die Seite zu wechseln
       alle.length >= 2 ? massLinie(art, alle) : null,
-      frueher.length ? el('ul', { class: 'zeilen mass-verlauf' }, frueher.map((m) => el('li', { class: 'zeile' },
+      // Früheren Wert antippen: dasselbe Blatt für diesen Tag, zum Korrigieren oder Löschen
+      frueher.length ? el('ul', { class: 'zeilen mass-verlauf' }, frueher.map((m) => el('li', {},
+        el('button', {
+          type: 'button', class: 'zeile', 'aria-label': `${formatKurz(m.datum)}: ${zahl(m.wert, art.stellen)} ${art.einheit} ändern`,
+          onclick: () => { b.schliessen(); oeffneMass(art, name, messungen, m.datum, namen); },
+        },
         el('span', { class: 'zeile-name' }, formatKurz(m.datum), m.quelle === QUELLE_HC ? el('small', {}, 'aus Health Connect') : null),
-        el('span', { class: 'zeile-wert' }, `${zahl(m.wert, art.stellen)} ${art.einheit}`)))) : null,
+        el('span', { class: 'zeile-wert' }, `${zahl(m.wert, art.stellen)} ${art.einheit}`))))) : null,
+      vorhanden ? el('p', { class: 'klein' }, 'Feld leeren und speichern löscht den Wert. Frühere Werte antippen zum Ändern.') : null,
       el('div', { class: 'einstell-knoepfe' }, el('button', { type: 'submit', class: 'knopf' }, 'Speichern')));
     },
   });
-  requestAnimationFrame(() => document.getElementById('f-mass-wert')?.focus());
 }
 
 /* ---------- Verläufe ---------- */

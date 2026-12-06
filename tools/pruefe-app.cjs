@@ -2485,6 +2485,70 @@ async function rueckkehrLauf(browser) {
   await kontext.close();
 }
 
+// Runde „Wasser und Werte“: Wasser an Ort und Stelle, Rückgängig nach anderem Tipp, Maße korrigieren und löschen
+async function werteLauf(browser) {
+  const { kontext, seite, fehler } = await neueSeite(browser);
+  await seite.goto(`${URL_APP}#/heute`, { waitUntil: 'networkidle' });
+  await seite.locator('#wasser-stand').waitFor();
+  await seite.locator('#f-supplement-name').fill('Halb getippt');
+  await seite.getByRole('button', { name: '+ 500 ml' }).click();
+  await seite.locator('#wasser-stand', { hasText: '500 von' }).waitFor();
+  const supplementName = await seite.locator('#f-supplement-name').inputValue();
+  const kachelNachKnopf = await seite.locator('.kachel.makro-wasser .kachel-wert').innerText();
+  // Ring (+ erste Menge), dann ein Wasser-Knopf, dann „Rückgängig“ des Rings: es fehlt genau der Ring-Schluck
+  const ringMenge = Number((await seite.locator('.kachel.makro-wasser .kachel-plus').innerText()).replace(/\D/g, ''));
+  await seite.locator('.kachel.makro-wasser').click();
+  await seite.locator('.hinweis', { hasText: 'ml Wasser' }).waitFor();
+  await seite.getByRole('button', { name: '+ 500 ml' }).click();
+  await seite.locator('#wasser-stand', { hasText: `${(1000 + ringMenge).toLocaleString('de-DE')} von` }).waitFor();
+  await seite.locator('.hinweis').getByRole('button', { name: 'Rückgängig' }).click();
+  await seite.locator('#wasser-stand', { hasText: '1.000 von' }).waitFor({ timeout: 5000 });
+  const kachelNachRueck = await seite.locator('.kachel.makro-wasser .kachel-wert').innerText();
+  pruefe('Wasser ändert sich an Ort und Stelle (Getipptes bleibt), Rückgängig rechnet mit der aktuellen Liste',
+    supplementName === 'Halb getippt' && kachelNachKnopf === '500 ml' && kachelNachRueck === '1.000 ml',
+    `Supplement-Feld „${supplementName}“; Ring nach Knopf ${kachelNachKnopf}; nach Ring, Knopf, Rückgängig: Ring ${kachelNachRueck}, Zeile ${await seite.locator('#wasser-stand').innerText()}`);
+
+  // Körpermaß: früheren Wert korrigieren, heutigen löschen
+  const vorZehn = await seite.evaluate(async () => {
+    const d = new Date(); d.setDate(d.getDate() - 10);
+    const iso = `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`;
+    const s = await import('./js/speicher.js');
+    await s.speichereMessung({ art: 'mass:taille', datum: iso, wert: 90 });
+    return iso;
+  });
+  await seite.goto(`${URL_APP}#/fortschritt`);
+  await seite.locator('#mass-taille').click();
+  await seite.locator('#f-mass-wert').fill('84,5');
+  await seite.locator('dialog').getByRole('button', { name: 'Speichern' }).click();
+  await seite.locator('.hinweis', { hasText: 'Taille: 84,5 cm gespeichert' }).waitFor();
+  await seite.locator('dialog').waitFor({ state: 'detached' });
+  await seite.locator('#mass-taille').click();
+  await seite.locator('dialog').getByRole('button', { name: /90 cm ändern$/ }).click();
+  // Das alte Blatt gleitet noch hinaus: warten, bis nur das neue übrig ist
+  await seite.waitForFunction(() => document.querySelectorAll('dialog').length === 1 && document.querySelector('dialog #f-mass-wert'));
+  const feldAlt = await seite.locator('#f-mass-wert').inputValue();
+  const fokus = await seite.evaluate(() => document.activeElement?.id);
+  await bild(seite, '60-mass-korrigieren', false);
+  await seite.locator('#f-mass-wert').fill('91');
+  await seite.locator('dialog').getByRole('button', { name: 'Speichern' }).click();
+  await seite.locator('.hinweis', { hasText: 'Taille: 91 cm gespeichert' }).waitFor();
+  await seite.locator('dialog').waitFor({ state: 'detached' });
+  await seite.locator('#mass-taille').click();
+  await seite.locator('#f-mass-wert').fill('');
+  await seite.locator('dialog').getByRole('button', { name: 'Speichern' }).click();
+  await seite.locator('.hinweis', { hasText: 'gelöscht' }).waitFor();
+  await seite.locator('dialog').waitFor({ state: 'detached' });
+  const taille = await seite.evaluate(async () => {
+    const s = await import('./js/speicher.js');
+    return (await s.messungenZwischen('2000-01-01', '2100-01-01')).filter((m) => m.art === 'mass:taille').map((m) => `${m.datum}=${m.wert}`).sort();
+  });
+  pruefe('Körpermaß: früheren Wert antippen und korrigieren, leeres Feld löscht; Fokus sofort im Wertfeld',
+    feldAlt === '90' && fokus === 'f-mass-wert' && taille.length === 1 && taille[0] === `${vorZehn}=91`,
+    `Feld beim alten Tag „${feldAlt}“, Fokus ${fokus}; gespeichert ${taille.join(', ')}`);
+  pruefe('Werte-Lauf ohne Konsolenfehler', fehler.length === 0, fehler.slice(0, 3).join(' | ') || '0 Fehler');
+  await kontext.close();
+}
+
 (async () => {
   if (BILDER) fs.mkdirSync(BILDER, { recursive: true });
   ({ SCHEMA_VERSION } = await import('../js/logik/schema.js'));
@@ -2513,6 +2577,7 @@ async function rueckkehrLauf(browser) {
     await teilenLauf(browser);
     await zutatenLauf(browser);
     await rueckkehrLauf(browser);
+    await werteLauf(browser);
     await offlineLauf(browser);
     await dunkelLauf(browser);
   } catch (fehler) {
