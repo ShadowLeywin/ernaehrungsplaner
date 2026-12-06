@@ -244,11 +244,18 @@ async function hauptlauf(browser) {
   await seite.goto(`${URL_APP}#/mehr/backup`);
   await seite.locator('#f-backup-datei').setInputFiles(datei);
   const rueckfrage = await seite.locator('dialog p').innerText();
-  await seite.getByRole('button', { name: 'Alles ersetzen' }).click();
+  // Sicherheitsnetz: vor dem Ersetzen landen die jetzigen Daten (3 Einträge) als eigene Datei
+  const [sicherung] = await Promise.all([seite.waitForEvent('download'), seite.getByRole('button', { name: 'Sichern und ersetzen' }).click()]);
+  const sicherungsDatei = path.join(os.tmpdir(), `elan-test-vor-${Date.now()}.json`);
+  await sicherung.saveAs(sicherungsDatei);
+  const sicherungInhalt = JSON.parse(fs.readFileSync(sicherungsDatei, 'utf8'));
+  fs.rmSync(sicherungsDatei);
   await seite.locator('.hinweis', { hasText: 'Backup eingespielt' }).waitFor();
   await seite.goto(`${URL_APP}#/heute`);
   await seite.locator('.eintrag').first().waitFor();
-  pruefe('Backup einspielen stellt den Stand wieder her', (await seite.locator('.eintrag').count()) === 4, `Rückfrage: „${rueckfrage}“ → ${await seite.locator('.eintrag').count()} Einträge`);
+  pruefe('Backup einspielen stellt den Stand wieder her; vorher Sicherung der jetzigen Daten; Rückfrage nennt Märkte und Preise',
+    (await seite.locator('.eintrag').count()) === 4 && /vor-einspielen/.test(sicherung.suggestedFilename()) && sicherungInhalt.daten.eintraege.length === 3 && /Märkte: 0/.test(rueckfrage) && /gemerkte Preise/.test(rueckfrage),
+    `Rückfrage: „${rueckfrage}“ → ${await seite.locator('.eintrag').count()} Einträge; Sicherung ${sicherung.suggestedFilename()} mit ${sicherungInhalt.daten.eintraege.length} Einträgen`);
 
   fs.writeFileSync(datei, '{"app":"fremd","schemaVersion":1,"daten":{}}');
   await seite.goto(`${URL_APP}#/mehr/backup`);
@@ -1851,7 +1858,7 @@ async function migrationsLauf(browser) {
   await seite.goto(`${URL_APP}#/mehr/backup`);
   await seite.locator('#f-backup-datei').setInputFiles(path.resolve(__dirname, '..', 'test', 'daten', 'backup-v1.json'));
   const frage = await seite.locator('dialog p').innerText();
-  await seite.getByRole('button', { name: 'Alles ersetzen' }).click();
+  await Promise.all([seite.waitForEvent('download'), seite.getByRole('button', { name: 'Sichern und ersetzen' }).click()]);
   await seite.locator('.hinweis', { hasText: 'Backup eingespielt' }).waitFor();
   await seite.goto(`${URL_APP}#/heute/2026-11-01`);
   await seite.locator('.eintrag').waitFor();
@@ -2528,6 +2535,7 @@ async function werteLauf(browser) {
   await seite.waitForFunction(() => document.querySelectorAll('dialog').length === 1 && document.querySelector('dialog #f-mass-wert'));
   const feldAlt = await seite.locator('#f-mass-wert').inputValue();
   const fokus = await seite.evaluate(() => document.activeElement?.id);
+  await seite.waitForTimeout(400); // Einblenden abwarten, sonst wirkt das Blatt im Bild durchsichtig
   await bild(seite, '60-mass-korrigieren', false);
   await seite.locator('#f-mass-wert').fill('91');
   await seite.locator('dialog').getByRole('button', { name: 'Speichern' }).click();

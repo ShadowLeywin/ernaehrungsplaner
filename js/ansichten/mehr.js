@@ -1,11 +1,11 @@
 // Ansicht "Mehr": Ziele je Tagestyp, Wochenplan, Backup, Darstellung, Speicher, Über die App.
 
 import { MODI, THEMEN, leseDarstellung, leseThema, setzeDarstellung, setzeThema } from '../darstellung.js';
-import { backupDateiname, pruefeBackup } from '../logik/backup.js';
+import { backupDateiname, backupTag, pruefeBackup, zaehlText } from '../logik/backup.js';
 import { coachBericht } from '../logik/coach.js';
 import { GESCHLECHTER } from '../logik/referenz.js';
 import { WOCHENTAGE, formatKurz, isoDatum, verschiebe } from '../logik/datum.js';
-import { APP_NAME, APP_VERSION } from '../logik/schema.js';
+import { APP_NAME, APP_VERSION, STORES } from '../logik/schema.js';
 import { anteileText, anzahlText, backupText, dabeiSeit, darstellungText, kennzahlen, koerperText, referenzText, wochenplanText, zieleText } from '../logik/zusammenfassung.js';
 import { wochenTage } from '../logik/woche.js';
 import { RINGE, SLOTS, STANDARD_ANTEILE, STANDARD_ZIELE, MAX_TAGESTYPEN, MAX_TYPNAME, TAGESTYPEN, ZIEL_FELDER, neueTypKennung, pruefeTagestypen, bereinigeAnteile, bereinigeRinge, makroAbweichung, pruefeAnteile } from '../logik/ziele.js';
@@ -420,11 +420,8 @@ function referenzBereich({ daten, gruppe: referenzgruppe }) {
 
 /* ---------- Backup ---------- */
 
-const BEREICHE = { eintraege: 'Einträge im Tagebuch', plan: 'geplante Mahlzeiten', rezepte: 'Rezepte', zutaten: 'eigene Zutaten', vorlieben: 'Angaben in der Mag-Liste', messungen: 'Körperwerte', supplements: 'Supplements', labor: 'Laborwerte', symptome: 'Symptome', angebote: 'Angebote', tage: 'abweichende Tagestypen', einstellungen: 'Einstellungen' };
-const zaehle = (anzahl) => Object.entries(BEREICHE).map(([id, name]) => `${name}: ${zahl(anzahl[id] ?? 0)}`).join(', ');
-
 function backupBereich(letztesBackup, daten) {
-  const anzahl = Object.fromEntries(Object.keys(BEREICHE).map((id) => [id, daten[id]?.length ?? 0]));
+  const anzahl = Object.fromEntries(Object.keys(STORES).map((id) => [id, daten[id]?.length ?? 0]));
 
   const sichern = async () => {
     const backup = await speicher.exportiere();
@@ -449,12 +446,21 @@ function backupBereich(letztesBackup, daten) {
       await bestaetige({ titel: 'Backup nicht lesbar', text: pruefung.fehler.join(' '), ja: 'Verstanden', nein: 'Schließen' });
       return;
     }
-    const vom = pruefung.erstelltAm ? ` vom ${formatKurz(pruefung.erstelltAm.slice(0, 10))}` : '';
+    const tag = pruefung.erstelltAm ? backupTag(pruefung.erstelltAm) : null;
+    const vom = tag ? ` vom ${formatKurz(tag)}` : '';
+    // Sicherheitsnetz: Wer schon Daten hat, bekommt sie vorher als Datei. Bewusst ohne dritte Wahl
+    // „ohne Sicherung“: Schließen des Fensters darf nie ungesichert ersetzen.
+    const hatDaten = Object.entries(anzahl).some(([id, n]) => id !== 'einstellungen' && n > 0);
     const ja = await bestaetige({
-      titel: 'Backup einspielen?', ja: 'Alles ersetzen', gefaehrlich: true,
-      text: `Das ersetzt alle Daten auf diesem Gerät durch das Backup${vom}: ${zaehle(pruefung.anzahl)}.`,
+      titel: 'Backup einspielen?', ja: hatDaten ? 'Sichern und ersetzen' : 'Alles ersetzen', gefaehrlich: true,
+      text: `Das ersetzt alle Daten auf diesem Gerät durch das Backup${vom}: ${zaehlText(pruefung.anzahl, zahl)}.${hatDaten ? ' Vorher speichert Elan deine jetzigen Daten als Datei, damit du zurück kannst.' : ''}`,
     });
     if (!ja) return;
+    if (hatDaten) {
+      const jetzt = await speicher.exportiere();
+      const ablage = await gibDatei(backupDateiname().replace('-backup-', '-vor-einspielen-'), JSON.stringify(jetzt, null, 1));
+      if (ablage === 'abgebrochen') { hinweis('Nichts ersetzt: Die Sicherung wurde nicht abgelegt.'); return; }
+    }
     await speicher.importiere(pruefung.daten);
     hinweis('Backup eingespielt.');
     // Erinnerungen aus dem Backup gleich planen, sonst kämen sie erst nach der nächsten Änderung
@@ -481,7 +487,7 @@ function backupBereich(letztesBackup, daten) {
       el('button', { type: 'button', class: 'knopf', onclick: sichern }, 'Backup speichern'),
       el('label', { class: 'textlink', for: 'f-backup-datei' }, 'Backup einspielen'),
       dateiWahl),
-    el('p', { class: 'klein backup-alles' }, `Im Backup steckt alles: ${zaehle(anzahl)}.`),
+    el('p', { class: 'klein backup-alles' }, `Im Backup steckt alles: ${zaehlText(anzahl, zahl)}.`),
   ];
 }
 

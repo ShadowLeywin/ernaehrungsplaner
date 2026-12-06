@@ -530,3 +530,11 @@ Ein Eintrag pro Runde, höchstens 8 Zeilen. Keine persönlichen Gesundheitsdaten
 - **Entscheidung:** Ereignis mit ganzer Liste statt geteiltem Array: Rückgängig filtert nach Kennung, nie `splice(indexOf(…))` (bei −1 löscht das den letzten Eintrag). Verworfen: weiter neu zeichnen und Entwürfe für jedes Feld (mehr Zustand, gleicher Effekt).
 - **Befehle:** `npm test` (278) · `node tools/pruefe-app.cjs` (201, neu `werteLauf`).
 - **Fehler:** Beim Wechsel auf einen alten Tag gab es kurz zwei Blätter mit `#f-mass-wert` (das alte gleitet hinaus); Test wartet, bis eines übrig ist.
+
+## Session 18, Runde 3: Backup mit Sicherheitsnetz (06.12.2026)
+
+- **Gebaut:** `BEREICH_NAMEN`, `zaehlText` (aus `STORES` abgeleitet, Test prüft jeden Speicher), `backupTag` (Ortszeit) in `js/logik/backup.js`; vor „Alles ersetzen“ speichert Elan die jetzigen Daten als `elan-vor-einspielen-<datum>.json`.
+- **Entscheidung:** Sicherung automatisch statt dritter Wahl „ohne Sicherung“: Schließen des Fensters (Zurück-Taste) liefert bei `bestaetige` dasselbe wie „Nein“ und hätte sonst ungesichert ersetzt. Bricht man das Ablegen ab, wird nichts ersetzt.
+- **Befund der Gegenrede:** Das Backup selbst war immer vollständig (`erstelleBackup` nimmt alle `STORES`); nur die Anzeige der Zähler war eine feste Liste.
+- **Befehle:** `npm test` (280) · `node tools/pruefe-app.cjs` (201).
+- **Fehler:** `const vorher` war im Test schon belegt (SyntaxError beim Start): umbenannt.
